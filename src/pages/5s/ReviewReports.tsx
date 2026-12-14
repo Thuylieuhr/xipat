@@ -1,0 +1,228 @@
+import { useState } from 'react'
+import { Check, Search, ShieldAlert, X } from 'lucide-react'
+import Modal from '@/components/Modal'
+import { employeeById } from '@/data/mockEmployees'
+import type { ReportStatus, ViolationReport } from '@/data/mock5S'
+import { confirmReport, rejectReport, useReports } from '@/store/fiveS'
+import { useCurrentUser } from '@/store/session'
+import { fmtDateTime } from '@/lib/date'
+import { btn, Card, EvidenceGallery, ItemChips, StatusBadge } from './components'
+
+type Tab = ReportStatus | 'all'
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'pending', label: 'Chờ duyệt' },
+  { key: 'confirmed', label: 'Đã xác nhận' },
+  { key: 'rejected', label: 'Đã từ chối' },
+  { key: 'all', label: 'Tất cả' },
+]
+
+export default function ReviewReports() {
+  const me = useCurrentUser()
+  const reports = useReports()
+  const [tab, setTab] = useState<Tab>('pending')
+  const [q, setQ] = useState('')
+  const [openId, setOpenId] = useState<string | null>(null)
+
+  if (me.role !== 'hr')
+    return (
+      <div className="mt-20 flex flex-col items-center gap-3 text-gray-500">
+        <ShieldAlert className="h-10 w-10" />
+        Chỉ HR mới có quyền duyệt báo lỗi 5S.
+      </div>
+    )
+
+  const name = (id: string) => employeeById(id)?.name ?? id
+  const kw = q.trim().toLowerCase()
+  const rows = reports
+    .filter((r) => tab === 'all' || r.status === tab)
+    .filter((r) => !kw || [name(r.violatorId), name(r.reporterId), r.team].some((s) => s.toLowerCase().includes(kw)))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const count = (t: Tab) => reports.filter((r) => t === 'all' || r.status === t).length
+  const opened = reports.find((r) => r.id === openId)
+
+  return (
+    <div>
+      <h1 className="mb-6 mt-1.5 text-xl font-bold">Duyệt báo lỗi 5S</h1>
+
+      <Card>
+        <div className="flex items-center gap-4 border-b border-gray-100 px-6">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`-mb-px border-b-2 py-3.5 text-sm font-medium ${
+                tab === t.key ? 'border-brand text-brand' : 'border-transparent text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              {t.label}
+              <span className="ml-1.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">{count(t.key)}</span>
+            </button>
+          ))}
+          <div className="relative ml-auto py-2">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Tìm người báo, người vi phạm, team…"
+              className="w-72 rounded-md border border-gray-300 py-1.5 pl-8 pr-3 outline-none focus:border-brand"
+            />
+          </div>
+        </div>
+
+        {rows.length === 0 ? (
+          <p className="px-6 py-12 text-center text-gray-500">Không có báo cáo nào.</p>
+        ) : (
+          <table className="w-full text-left">
+            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+              <tr>
+                <th className="px-6 py-3 font-semibold">Thời gian</th>
+                <th className="px-3 py-3 font-semibold">Người vi phạm</th>
+                <th className="px-3 py-3 font-semibold">Người báo</th>
+                <th className="px-3 py-3 font-semibold">Hạng mục</th>
+                <th className="px-3 py-3 font-semibold">Bằng chứng</th>
+                <th className="px-3 py-3 font-semibold">Trạng thái</th>
+                <th className="px-6 py-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {rows.map((r) => (
+                <tr key={r.id} className="align-top hover:bg-gray-50/60">
+                  <td className="whitespace-nowrap px-6 py-3 text-gray-600">{fmtDateTime(r.createdAt)}</td>
+                  <td className="px-3 py-3">
+                    <div className="font-medium">{name(r.violatorId)}</div>
+                    <div className="text-xs text-gray-500">{r.team}</div>
+                  </td>
+                  <td className="px-3 py-3 text-gray-700">{name(r.reporterId)}</td>
+                  <td className="max-w-[340px] px-3 py-3">
+                    <ItemChips ids={r.itemIds} />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-gray-600">{r.evidence.length} tệp</td>
+                  <td className="px-3 py-3">
+                    <StatusBadge status={r.status} />
+                  </td>
+                  <td className="px-6 py-3 text-right">
+                    <button
+                      className={r.status === 'pending' ? btn.primary + ' !py-1.5' : btn.secondary + ' !py-1.5'}
+                      onClick={() => setOpenId(r.id)}
+                    >
+                      {r.status === 'pending' ? 'Kiểm tra' : 'Xem'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+
+      {opened && <ReviewModal report={opened} hrId={me.id} onClose={() => setOpenId(null)} />}
+    </div>
+  )
+}
+
+function ReviewModal({ report: r, hrId, onClose }: { report: ViolationReport; hrId: string; onClose: () => void }) {
+  const [rejecting, setRejecting] = useState(false)
+  const [reason, setReason] = useState('')
+  const name = (id: string) => employeeById(id)?.name ?? id
+  const self = r.violatorId === hrId
+  const pending = r.status === 'pending' && !self
+
+  const footer = !pending ? (
+    <button className={btn.secondary} onClick={onClose}>Đóng</button>
+  ) : rejecting ? (
+    <>
+      <button className={btn.secondary} onClick={() => setRejecting(false)}>Huỷ</button>
+      <button
+        className={btn.danger}
+        disabled={!reason.trim()}
+        onClick={() => {
+          rejectReport(r.id, hrId, reason.trim())
+          onClose()
+        }}
+      >
+        <X className="h-4 w-4" /> Xác nhận từ chối
+      </button>
+    </>
+  ) : (
+    <>
+      <button className={btn.secondary} onClick={() => setRejecting(true)}>
+        <X className="h-4 w-4" /> Từ chối
+      </button>
+      <button
+        className={btn.primary}
+        onClick={() => {
+          confirmReport(r.id, hrId)
+          onClose()
+        }}
+      >
+        <Check className="h-4 w-4" /> Xác nhận lỗi
+      </button>
+    </>
+  )
+
+  return (
+    <Modal open onClose={onClose} title="Chi tiết báo lỗi 5S" footer={footer}>
+      <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-3 text-sm">
+        <dt className="text-gray-500">Người vi phạm</dt>
+        <dd className="font-medium">
+          {name(r.violatorId)} <span className="font-normal text-gray-500">· {r.team}</span>
+        </dd>
+        <dt className="text-gray-500">Người báo</dt>
+        <dd>{name(r.reporterId)}</dd>
+        <dt className="text-gray-500">Thời gian báo</dt>
+        <dd>{fmtDateTime(r.createdAt)}</dd>
+        <dt className="text-gray-500">Trạng thái</dt>
+        <dd>
+          <StatusBadge status={r.status} />
+          {r.reviewedBy && (
+            <span className="ml-2 text-xs text-gray-500">
+              bởi {name(r.reviewedBy)} lúc {fmtDateTime(r.reviewedAt!)}
+            </span>
+          )}
+        </dd>
+        {r.rejectReason && (
+          <>
+            <dt className="text-gray-500">Lý do từ chối</dt>
+            <dd>{r.rejectReason}</dd>
+          </>
+        )}
+        <dt className="text-gray-500">Hạng mục</dt>
+        <dd>
+          <ItemChips ids={r.itemIds} />
+        </dd>
+        {r.note && (
+          <>
+            <dt className="text-gray-500">Mô tả</dt>
+            <dd className="whitespace-pre-line">{r.note}</dd>
+          </>
+        )}
+        <dt className="text-gray-500">Bằng chứng</dt>
+        <dd>
+          <EvidenceGallery items={r.evidence} size={110} />
+        </dd>
+      </dl>
+
+      {self && r.status === 'pending' && (
+        <p className="mt-5 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Bạn là người vi phạm trong báo cáo này nên không thể tự duyệt. Vui lòng để HR khác xử lý.
+        </p>
+      )}
+
+      {rejecting && (
+        <div className="mt-5">
+          <div className="mb-1.5 text-sm font-semibold">
+            Lý do từ chối <span className="text-red-600">*</span>
+          </div>
+          <textarea
+            autoFocus
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Ví dụ: Ảnh không xác định được người vi phạm"
+            className="w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+          />
+        </div>
+      )}
+    </Modal>
+  )
+}

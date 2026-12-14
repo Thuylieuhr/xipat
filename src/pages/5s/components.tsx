@@ -1,0 +1,162 @@
+import { useState } from 'react'
+import { ChevronLeft, ChevronRight, Play, ShieldAlert } from 'lucide-react'
+import Modal from '@/components/Modal'
+import { violationItemById, type Evidence, type ReportStatus } from '@/data/mock5S'
+import { useCurrentUser } from '@/store/session'
+import type { PeriodType } from '@/lib/date'
+
+const STATUS: Record<ReportStatus, { label: string; cls: string }> = {
+  pending: { label: 'Chờ HR duyệt', cls: 'bg-amber-50 text-amber-700 ring-amber-200' },
+  confirmed: { label: 'Đã xác nhận', cls: 'bg-green-50 text-green-700 ring-green-200' },
+  rejected: { label: 'Đã từ chối', cls: 'bg-gray-100 text-gray-600 ring-gray-200' },
+}
+
+export function StatusBadge({ status }: { status: ReportStatus }) {
+  const s = STATUS[status]
+  return (
+    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${s.cls}`}>
+      {s.label}
+    </span>
+  )
+}
+
+export function ItemChips({ ids }: { ids: number[] }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {ids.map((id) => {
+        const it = violationItemById(id)
+        return (
+          <span
+            key={id}
+            className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+              it.group === 'A' ? 'bg-blue-50 text-blue-700' : 'bg-violet-50 text-violet-700'
+            }`}
+          >
+            {it.id}. {it.name}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Lưới ảnh/video thu nhỏ, bấm để xem lớn */
+export function EvidenceGallery({ items, size = 72 }: { items: Evidence[]; size?: number }) {
+  const [view, setView] = useState<Evidence | null>(null)
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {items.map((ev) => (
+          <button
+            key={ev.id}
+            type="button"
+            onClick={() => setView(ev)}
+            className="relative overflow-hidden rounded-md border border-gray-200 bg-gray-100"
+            style={{ width: size, height: size }}
+            title={ev.name}
+          >
+            <Media ev={ev} thumb />
+          </button>
+        ))}
+      </div>
+      <Modal open={!!view} onClose={() => setView(null)} title={view?.name} width={900}>
+        {view && <Media ev={view} />}
+      </Modal>
+    </>
+  )
+}
+
+export function Media({ ev, thumb }: { ev: Evidence; thumb?: boolean }) {
+  if (ev.type === 'image')
+    return <img src={ev.url} alt={ev.name} className={thumb ? 'h-full w-full object-cover' : 'mx-auto max-h-[70vh]'} />
+  if (!thumb) return <video src={ev.url} controls autoPlay className="mx-auto max-h-[70vh]" />
+  return (
+    <>
+      <video src={ev.url} muted preload="metadata" className="h-full w-full object-cover" />
+      <span className="absolute inset-0 grid place-items-center bg-black/25">
+        <Play className="h-6 w-6 fill-white text-white" />
+      </span>
+    </>
+  )
+}
+
+export function Card({ title, extra, children, className = '' }: {
+  title?: React.ReactNode
+  extra?: React.ReactNode
+  children: React.ReactNode
+  className?: string
+}) {
+  return (
+    <section className={`rounded-lg border border-gray-200 bg-white shadow-sm ${className}`}>
+      {title && (
+        <div className="flex items-center gap-3 border-b border-gray-100 px-6 py-[14px]">
+          <h3 className="text-sm font-semibold">{title}</h3>
+          {extra && <div className="ml-auto">{extra}</div>}
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
+export const btn = {
+  primary: 'inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand/90 disabled:opacity-50',
+  secondary: 'inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50',
+  danger: 'inline-flex items-center gap-2 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50',
+}
+
+const PERIOD_LABEL: Record<PeriodType, string> = { week: 'Tuần', month: 'Tháng', quarter: 'Quý', year: 'Năm' }
+
+/** Chọn loại kỳ + lùi/tiến kỳ. offset 0 = kỳ hiện tại, không cho đi tới tương lai. */
+export function PeriodPicker({ types, type, offset, label, onChange, className = '' }: {
+  types: PeriodType[]
+  type: PeriodType
+  offset: number
+  label: string
+  onChange: (type: PeriodType, offset: number) => void
+  className?: string
+}) {
+  return (
+    <div className={`flex items-center gap-3 ${className}`}>
+      <div className="flex rounded-md border border-gray-200 bg-white p-0.5">
+        {types.map((t) => (
+          <button
+            key={t}
+            onClick={() => onChange(t, 0)}
+            className={`rounded px-3 py-1.5 text-sm font-medium ${
+              type === t ? 'bg-brand text-white' : 'text-gray-700 hover:bg-gray-100'
+            }`}
+          >
+            {PERIOD_LABEL[t]}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center rounded-md border border-gray-200 bg-white">
+        <button className="p-2 text-gray-600 hover:bg-gray-100" onClick={() => onChange(type, offset - 1)} aria-label="Kỳ trước">
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <span className="min-w-[170px] text-center text-sm font-medium">{label}</span>
+        <button
+          className="p-2 text-gray-600 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent"
+          onClick={() => onChange(type, offset + 1)}
+          disabled={offset >= 0}
+          aria-label="Kỳ sau"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Chặn trang chỉ dành cho HR (menu đã ẩn, đây là lớp chặn thứ hai khi vào thẳng URL) */
+export function HrOnly({ children }: { children: React.ReactNode }) {
+  const me = useCurrentUser()
+  if (me.role === 'hr') return <>{children}</>
+  return (
+    <div className="mt-20 flex flex-col items-center gap-3 text-gray-500">
+      <ShieldAlert className="h-10 w-10" />
+      Chỉ HR mới có quyền xem trang này.
+    </div>
+  )
+}

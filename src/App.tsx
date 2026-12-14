@@ -1,0 +1,24 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import AppLayout from '@/components/layout/AppLayout'
+import Placeholder from '@/pages/Placeholder'
+import MyViolations from '@/pages/5s/MyViolations'
+import ReportViolation from '@/pages/5s/ReportViolation'
+import ReviewReports from '@/pages/5s/ReviewReports'
+import Statistics from '@/pages/5s/Statistics'
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route index element={<Navigate to="/5s/my-violations" replace />} />
+        <Route path="/5s" element={<Navigate to="/5s/my-violations" replace />} />
+        <Route path="/5s/my-violations" element={<MyViolations />} />
+        <Route path="/5s/report" element={<ReportViolation />} />
+        <Route path="/5s/review" element={<ReviewReports />} />
+        <Route path="/5s/stats" element={<Statistics />} />
+        {/* Thêm route cho tính năng mới ở đây */}
+        <Route path="*" element={<Placeholder />} />
+      </Route>
+    </Routes>
+  )
+}

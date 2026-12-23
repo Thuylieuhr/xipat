@@ -1,8 +1,8 @@
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Flame, Gauge, TrendingDown, TrendingUp, Trophy } from 'lucide-react'
 import Modal from '@/components/Modal'
 import StatCard from '@/components/StatCard'
-import { VIOLATION_GROUPS } from '@/data/mock5S'
 import { TEAMS } from '@/data/mockEmployees'
 import { useReports } from '@/store/fiveS'
 import { useCurrentUser } from '@/store/session'
@@ -56,8 +56,10 @@ export default function TeamScorePage() {
         className="mt-6"
         extra={
           <span className="text-xs text-gray-500">
-            Mỗi quý bắt đầu với {SCORE.base} điểm. Mỗi tuần không có lỗi +{SCORE.cleanWeek}, cả tháng không có lỗi thêm +{SCORE.cleanMonth}.
-            Cá nhân tái phạm trong quý: lần 2 trừ ×{SCORE.repeatFactor}, lần 3 ×{SCORE.repeatFactor ** 2}…
+            Mỗi quý bắt đầu với {SCORE.base} điểm.{' '}
+            <Link to="/5s/rules" className="font-medium text-brand hover:underline">
+              Xem thể lệ & bảng tiêu chí chấm điểm →
+            </Link>
           </span>
         }
       >
@@ -98,8 +100,6 @@ export default function TeamScorePage() {
           </tbody>
         </table>
       </Card>
-
-      <CriteriaTable />
 
       {opened && (
         <HistoryModal score={opened} periodLabel={quarter.label} showPlus={me.role === 'hr'} onClose={() => setOpenTeam(null)} />
@@ -152,53 +152,5 @@ function HistoryRow({ date, label, points }: { date: string; label: string; poin
       <span className="flex-1">{label}</span>
       <span className={`font-semibold ${color(points)}`}>{signed(points)}</span>
     </li>
-  )
-}
-
-function CriteriaTable() {
-  return (
-    <Card title="Bảng tiêu chí chấm điểm" className="mt-6">
-      <table className="w-full text-left">
-        <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-          <tr>
-            <th className="w-[20%] px-6 py-3 font-semibold">Hạng mục</th>
-            <th className="px-3 py-3 font-semibold">Tiêu chuẩn</th>
-            <th className="w-[26%] px-3 py-3 font-semibold">Lỗi</th>
-            <th className="whitespace-nowrap px-3 py-3 text-right font-semibold">Team vi phạm</th>
-            <th className="whitespace-nowrap px-6 py-3 text-right font-semibold">Team phát hiện</th>
-          </tr>
-        </thead>
-        <tbody>
-          {VIOLATION_GROUPS.map((g) => (
-            <Fragment key={g.key}>
-              <tr className="border-t border-gray-100 bg-gray-50/60">
-                <td colSpan={5} className="px-6 py-2 text-xs font-semibold uppercase text-gray-500">{g.title}</td>
-              </tr>
-              {g.items.map((it) =>
-                it.errors.map((e, i) => (
-                  <tr key={e.id} className={`align-top ${i === 0 ? 'border-t border-gray-100' : ''}`}>
-                    {i === 0 && (
-                      <>
-                        <td rowSpan={it.errors.length} className="px-6 py-3 font-medium">{it.id}. {it.name}</td>
-                        <td rowSpan={it.errors.length} className="px-3 py-3 text-[13px] text-gray-600">
-                          <ul className="list-disc space-y-1 pl-4">
-                            {it.standards.map((s) => (
-                              <li key={s}>{s}</li>
-                            ))}
-                          </ul>
-                        </td>
-                      </>
-                    )}
-                    <td className="px-3 py-3">{e.name}</td>
-                    <td className="px-3 py-3 text-right font-semibold text-red-600">−{e.minus}</td>
-                    <td className="px-6 py-3 text-right font-semibold text-green-700">+{e.plus}</td>
-                  </tr>
-                )),
-              )}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
-    </Card>
   )
 }

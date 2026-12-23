@@ -6,6 +6,7 @@ import ReportViolation from '@/pages/5s/ReportViolation'
 import ReviewReports from '@/pages/5s/ReviewReports'
 import TeamScore from '@/pages/5s/TeamScore'
 import Statistics from '@/pages/5s/Statistics'
+import Rules from '@/pages/5s/Rules'
 
 export default function App() {
   return (
@@ -18,6 +19,7 @@ export default function App() {
         <Route path="/5s/score" element={<TeamScore />} />
         <Route path="/5s/review" element={<ReviewReports />} />
         <Route path="/5s/stats" element={<Statistics />} />
+        <Route path="/5s/rules" element={<Rules />} />
         {/* Thêm route cho tính năng mới ở đây */}
         <Route path="*" element={<Placeholder />} />
       </Route>

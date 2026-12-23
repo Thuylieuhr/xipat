@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { ChevronLeft, ChevronRight, Play, ShieldAlert } from 'lucide-react'
 import Modal from '@/components/Modal'
-import { violationErrorById, type Evidence, type ReportStatus, type ViolationReport } from '@/data/mock5S'
+import { VIOLATION_GROUPS, violationErrorById, type Evidence, type ReportStatus, type ViolationReport } from '@/data/mock5S'
 import { employeeById } from '@/data/mockEmployees'
 import { useCurrentUser } from '@/store/session'
 import type { PeriodType } from '@/lib/date'
+import { SCORE } from '@/lib/score'
 
 const STATUS: Record<ReportStatus, { label: string; cls: string }> = {
   pending: { label: 'Chờ HR duyệt', cls: 'bg-amber-50 text-amber-700 ring-amber-200' },
@@ -23,7 +24,7 @@ export function StatusBadge({ status }: { status: ReportStatus }) {
 }
 
 /** Các lỗi cụ thể kèm số điểm trừ */
-export function ErrorChips({ ids }: { ids: string[] }) {
+export function ErrorChips({ ids, repeated = [] }: { ids: string[]; repeated?: string[] }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {ids.map((id) => {
@@ -36,7 +37,10 @@ export function ErrorChips({ ids }: { ids: string[] }) {
               e.item.group === 'A' ? 'bg-blue-50 text-blue-700' : 'bg-violet-50 text-violet-700'
             }`}
           >
-            {e.item.id}. {e.name} <b className="whitespace-nowrap text-red-600">−{e.minus}đ</b>
+            {e.item.id}. {e.name}{' '}
+            <b className="whitespace-nowrap text-red-600">
+              −{e.minus * (repeated.includes(id) ? SCORE.repeatFactor : 1)}đ{repeated.includes(id) && ` (tái phạm ×${SCORE.repeatFactor})`}
+            </b>
           </span>
         )
       })}
@@ -174,5 +178,54 @@ export function HrOnly({ children }: { children: React.ReactNode }) {
       <ShieldAlert className="h-10 w-10" />
       Chỉ HR mới có quyền xem trang này.
     </div>
+  )
+}
+
+/** Bảng tiêu chí chấm điểm: hạng mục, tiêu chuẩn, điểm trừ team vi phạm, điểm cộng team phát hiện */
+export function CriteriaTable() {
+  return (
+    <Card title="Bảng tiêu chí chấm điểm" className="mt-6">
+      <table className="w-full text-left">
+        <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+          <tr>
+            <th className="w-[20%] px-6 py-3 font-semibold">Hạng mục</th>
+            <th className="px-3 py-3 font-semibold">Tiêu chuẩn</th>
+            <th className="w-[26%] px-3 py-3 font-semibold">Lỗi</th>
+            <th className="whitespace-nowrap px-3 py-3 text-right font-semibold">Team vi phạm</th>
+            <th className="whitespace-nowrap px-6 py-3 text-right font-semibold">Team phát hiện</th>
+          </tr>
+        </thead>
+        <tbody>
+          {VIOLATION_GROUPS.map((g) => (
+            <Fragment key={g.key}>
+              <tr className="border-t border-gray-100 bg-gray-50/60">
+                <td colSpan={5} className="px-6 py-2 text-xs font-semibold uppercase text-gray-500">{g.title}</td>
+              </tr>
+              {g.items.map((it) =>
+                it.errors.map((e, i) => (
+                  <tr key={e.id} className={`align-top ${i === 0 ? 'border-t border-gray-100' : ''}`}>
+                    {i === 0 && (
+                      <>
+                        <td rowSpan={it.errors.length} className="px-6 py-3 font-medium">{it.id}. {it.name}</td>
+                        <td rowSpan={it.errors.length} className="px-3 py-3 text-[13px] text-gray-600">
+                          <ul className="list-disc space-y-1 pl-4">
+                            {it.standards.map((s) => (
+                              <li key={s}>{s}</li>
+                            ))}
+                          </ul>
+                        </td>
+                      </>
+                    )}
+                    <td className="px-3 py-3">{e.name}</td>
+                    <td className="px-3 py-3 text-right font-semibold text-red-600">−{e.minus}</td>
+                    <td className="px-6 py-3 text-right font-semibold text-green-700">+{e.plus}</td>
+                  </tr>
+                )),
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   )
 }

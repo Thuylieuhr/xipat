@@ -186,7 +186,7 @@ function ReportViolation() {
               {targetTeam && errorIds.length > 0 && (
                 <p className="mt-3 rounded-md bg-gray-50 px-3 py-2 text-[13px] text-gray-700">
                   Khi HR xác nhận: {targetTeam} bị trừ <b className="text-red-600">{reportMinus(errorIds)} điểm</b>
-                  {!unknown && ` (nhân ×${SCORE.repeatFactor}, ×${SCORE.repeatFactor ** 2}… nếu người này tái phạm trong quý)`}
+                  {!unknown && ` (×${SCORE.repeatFactor} với lỗi người này đã mắc trong quý)`}
                   {targetTeam === me.team ? (
                     '. Báo lỗi của chính team mình nên không được cộng điểm.'
                   ) : (

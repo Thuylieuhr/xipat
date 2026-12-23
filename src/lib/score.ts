@@ -1,21 +1,38 @@
-import { violationErrorById, type ViolationReport } from '@/data/mock5S'
+import { VIOLATION_ITEMS, violationErrorById, type ViolationReport } from '@/data/mock5S'
 import { employeeById, TEAMS } from '@/data/mockEmployees'
 import { getPeriod, inPeriod, type Period } from './date'
 
-// ===== Quy tắc tính điểm team — chỉnh ở đây =====
+// ===== Thể lệ 5S Champion — chỉnh ở đây, màn Thể lệ và Điểm team tự cập nhật theo =====
+export const CAMPAIGN = {
+  name: '5S Champion',
+  start: new Date(2027, 0, 1), // 01/01/2027
+  end: new Date(2027, 2, 31), // 31/03/2027 (ngày cuối, tính cả ngày này)
+  prize: 2_000_000, // VNĐ, cho team điểm cao nhất
+}
+
 export const SCORE = {
   /** Điểm khởi đầu mỗi quý */
   base: 100,
-  /** Mỗi tuần (trọn vẹn, đã kết thúc) team không có lỗi: cộng điểm */
-  cleanWeek: 5,
-  /** Cả tháng (đã kết thúc) team không có lỗi: cộng thêm, ngoài điểm từng tuần */
-  cleanMonth: 10,
-  /** Cá nhân tái phạm trong quý: lần thứ n bị trừ điểm × repeatFactor^(n-1) (lần 2 ×2, lần 3 ×4…) */
+  /** Tuần sạch (thứ Hai – Chủ nhật) liên tiếp thứ 1, 2, …; vượt quá mảng thì lấy mức cuối */
+  cleanWeeks: [5, 10],
+  /** Tháng sạch liên tiếp thứ 1, 2, 3 */
+  cleanMonths: [20, 30, 40],
+  /** Cùng một người lặp lại cùng một lỗi trong quý: từ lần 2 trừ × repeatFactor, không tăng thêm */
   repeatFactor: 2,
 }
-// ================================================
+// =====================================================================================
 
-/** Điểm trừ gốc của các lỗi, chưa nhân hệ số tái phạm */
+/** Mức điểm chuỗi cho lần sạch liên tiếp thứ n (n ≥ 1) */
+export const streakPoints = (steps: number[], n: number) => steps[Math.min(n, steps.length) - 1]
+
+const allErrors = VIOLATION_ITEMS.flatMap((i) => i.errors)
+/** Khoảng điểm trừ / điểm cộng của 1 lỗi, lấy từ bảng tiêu chí */
+export const POINT_RANGE = {
+  minus: [Math.min(...allErrors.map((e) => e.minus)), Math.max(...allErrors.map((e) => e.minus))],
+  plus: [Math.min(...allErrors.map((e) => e.plus)), Math.max(...allErrors.map((e) => e.plus))],
+}
+
+/** Điểm trừ gốc của các lỗi, chưa tính tái phạm */
 export const reportMinus = (errorIds: string[]) => errorIds.reduce((n, id) => n + violationErrorById(id).minus, 0)
 
 /** Điểm cộng cho team phát hiện. Báo lỗi chính team mình thì không được cộng. */
@@ -23,11 +40,11 @@ export const reportPlus = (errorIds: string[], reporterTeam: string, violatorTea
   reporterTeam === violatorTeam ? 0 : errorIds.reduce((n, id) => n + violationErrorById(id).plus, 0)
 
 /**
- * Báo cáo `r` là lần vi phạm thứ mấy của cá nhân trong quý (tính các báo cáo đã xác nhận trước nó) và hệ số nhân.
- * Lỗi chung của team (không rõ người) luôn là ×1. Lỗi bị huỷ do khiếu nại không còn được đếm.
+ * Các lỗi trong báo cáo `r` bị tính tái phạm: cùng người đã bị xác nhận cùng lỗi đó trước đây trong quý.
+ * Lỗi chung của team (không rõ người) không tính tái phạm. Lỗi bị huỷ do khiếu nại không còn được đếm.
  */
-export function repeatInfo(r: Pick<ViolationReport, 'id' | 'violatorId' | 'createdAt'>, reports: ViolationReport[]) {
-  if (!r.violatorId) return { nth: 1, factor: 1 }
+export function repeatedErrors(r: Pick<ViolationReport, 'id' | 'violatorId' | 'createdAt' | 'errorIds'>, reports: ViolationReport[]) {
+  if (!r.violatorId) return []
   const quarter = getPeriod('quarter', 0, new Date(r.createdAt))
   const before = reports.filter(
     (x) =>
@@ -36,13 +53,19 @@ export function repeatInfo(r: Pick<ViolationReport, 'id' | 'violatorId' | 'creat
       x.violatorId === r.violatorId &&
       inPeriod(x.createdAt, quarter) &&
       (x.createdAt < r.createdAt || (x.createdAt === r.createdAt && x.id < r.id)),
-  ).length
-  return { nth: before + 1, factor: SCORE.repeatFactor ** before }
+  )
+  return r.errorIds.filter((id) => before.some((x) => x.errorIds.includes(id)))
 }
 
-/** Điểm trừ thực tế của 1 báo cáo (đã nhân hệ số tái phạm) */
-export const reportMinusFor = (r: ViolationReport, reports: ViolationReport[]) =>
-  reportMinus(r.errorIds) * repeatInfo(r, reports).factor
+/** Điểm trừ của 1 lỗi trong báo cáo, đã tính tái phạm */
+const errorMinus = (id: string, repeated: string[]) =>
+  violationErrorById(id).minus * (repeated.includes(id) ? SCORE.repeatFactor : 1)
+
+/** Điểm trừ thực tế của 1 báo cáo (đã tính tái phạm) */
+export function reportMinusFor(r: ViolationReport, reports: ViolationReport[]) {
+  const repeated = repeatedErrors(r, reports)
+  return r.errorIds.reduce((n, id) => n + errorMinus(id, repeated), 0)
+}
 
 export type ScoreEntry = { key: string; kind: 'minus' | 'plus' | 'streak'; at: string; label: string; points: number }
 export type TeamScore = {
@@ -56,10 +79,12 @@ export type TeamScore = {
   entries: ScoreEntry[] // mới nhất trước
 }
 
+const short = (d: Date) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`
+
 /**
  * Tính điểm mọi team trong 1 quý, xếp hạng giảm dần (bằng điểm = cùng hạng).
  * Chỉ tính báo cáo đã xác nhận, theo thời điểm báo lỗi.
- * Điểm chuỗi: tuần phải nằm trọn trong quý và đã kết thúc; tháng phải đã kết thúc.
+ * Điểm chuỗi chỉ tính khi tuần/tháng đã kết thúc; tuần phải nằm trọn trong quý. Chuỗi bắt đầu lại mỗi quý.
  */
 export function scoreTeams(reports: ViolationReport[], quarter: Period, now = new Date()): TeamScore[] {
   const confirmed = reports.filter((r) => r.status === 'confirmed' && inPeriod(r.createdAt, quarter))
@@ -81,11 +106,10 @@ export function scoreTeams(reports: ViolationReport[], quarter: Period, now = ne
     const endOf = (p: Period) => new Date(p.end.getTime() - 1).toISOString()
 
     for (const r of against) {
-      const { nth, factor } = repeatInfo(r, reports)
-      const suffix = factor > 1 ? ` (cá nhân tái phạm lần ${nth} trong quý, ×${factor})` : ''
+      const repeated = repeatedErrors(r, reports)
       for (const id of r.errorIds) {
-        const e = violationErrorById(id)
-        entries.push({ key: `${r.id}-${id}`, kind: 'minus', at: r.createdAt, label: e.name + suffix, points: -e.minus * factor })
+        const tag = repeated.includes(id) ? ` (cá nhân tái phạm, ×${SCORE.repeatFactor})` : ''
+        entries.push({ key: `${r.id}-${id}`, kind: 'minus', at: r.createdAt, label: violationErrorById(id).name + tag, points: -errorMinus(id, repeated) })
       }
     }
 
@@ -104,11 +128,31 @@ export function scoreTeams(reports: ViolationReport[], quarter: Period, now = ne
         continue
       }
       cleanWeeks++
-      entries.push({ key: `week-${w.start.getTime()}`, kind: 'streak', at: endOf(w), label: `Tuần ${w.label} không có lỗi`, points: SCORE.cleanWeek })
+      const last = new Date(w.end.getTime() - 86_400_000)
+      entries.push({
+        key: `week-${w.start.getTime()}`,
+        kind: 'streak',
+        at: endOf(w),
+        label: `Tuần ${short(w.start)} – ${short(last)} sạch${cleanWeeks > 1 ? ` (${cleanWeeks} tuần liên tiếp)` : ''}`,
+        points: streakPoints(SCORE.cleanWeeks, cleanWeeks),
+      })
     }
-    for (const m of months)
-      if (clean(m))
-        entries.push({ key: `month-${m.start.getTime()}`, kind: 'streak', at: endOf(m), label: `${m.label} không có lỗi`, points: SCORE.cleanMonth })
+
+    let cleanMonths = 0
+    for (const m of months) {
+      if (!clean(m)) {
+        cleanMonths = 0
+        continue
+      }
+      cleanMonths++
+      entries.push({
+        key: `month-${m.start.getTime()}`,
+        kind: 'streak',
+        at: endOf(m),
+        label: `${m.label} sạch${cleanMonths > 1 ? ` (${cleanMonths} tháng liên tiếp)` : ''}`,
+        points: streakPoints(SCORE.cleanMonths, cleanMonths),
+      })
+    }
 
     const sum = (k: ScoreEntry['kind']) => entries.filter((e) => e.kind === k).reduce((n, e) => n + e.points, 0)
     const [minus, plus, streak] = [sum('minus'), sum('plus'), sum('streak')]

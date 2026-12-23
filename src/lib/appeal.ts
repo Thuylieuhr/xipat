@@ -3,6 +3,8 @@ import type { Employee } from '@/data/mockEmployees'
 
 /** Thời hạn khiếu nại, tính từ lúc HR xác nhận lỗi (cũng là lúc người vi phạm nhận thông báo) */
 export const APPEAL_HOURS = 24
+/** HR trả lời khiếu nại trong vòng … giờ (cam kết, hiển thị ở màn Thể lệ) */
+export const APPEAL_REPLY_HOURS = 24
 
 export const appealDeadline = (r: ViolationReport) => new Date(new Date(r.reviewedAt!).getTime() + APPEAL_HOURS * 3600_000)
 

@@ -22,6 +22,7 @@ export const MENU: MenuItem[] = [
   {
     key: '5s', label: '5S', icon: ClipboardCheck,
     children: [
+      { label: 'Thể lệ 5S Champion', to: '/5s/rules' },
       { label: 'Lỗi của tôi', to: '/5s/my-violations' },
       { label: 'Báo lỗi', to: '/5s/report' },
       { label: 'Điểm team', to: '/5s/score' },

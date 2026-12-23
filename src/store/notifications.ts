@@ -2,7 +2,7 @@ import { createStore } from './createStore'
 import { seedReports, violationErrorById, type ViolationReport } from '@/data/mock5S'
 import { employees } from '@/data/mockEmployees'
 import { APPEAL_HOURS, isMine } from '@/lib/appeal'
-import { repeatInfo, reportMinusFor } from '@/lib/score'
+import { repeatedErrors, reportMinusFor, SCORE } from '@/lib/score'
 
 export type Notification = {
   id: string
@@ -25,8 +25,8 @@ function build(r: ViolationReport, title: string, body: string, createdAt: strin
 
 /** reports: toàn bộ báo cáo, để tính hệ số tái phạm */
 function violationNotice(r: ViolationReport, reports: ViolationReport[], read = false) {
-  const { nth, factor } = repeatInfo(r, reports)
-  const repeat = factor > 1 ? ` Đây là lần vi phạm thứ ${nth} của bạn trong quý nên điểm trừ ×${factor}.` : ''
+  const repeated = repeatedErrors(r, reports).map((id) => violationErrorById(id).name)
+  const repeat = repeated.length ? ` Tái phạm trong quý (${repeated.join('; ')}) nên bị trừ ×${SCORE.repeatFactor}.` : ''
   return build(
     r,
     r.violatorId ? 'Bạn bị ghi nhận lỗi 5S' : `${r.team} bị ghi nhận lỗi 5S`,

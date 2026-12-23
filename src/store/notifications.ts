@@ -2,7 +2,7 @@ import { createStore } from './createStore'
 import { seedReports, violationErrorById, type ViolationReport } from '@/data/mock5S'
 import { employees } from '@/data/mockEmployees'
 import { APPEAL_HOURS, isMine } from '@/lib/appeal'
-import { reportMinus } from '@/lib/score'
+import { repeatInfo, reportMinusFor } from '@/lib/score'
 
 export type Notification = {
   id: string
@@ -23,11 +23,14 @@ function build(r: ViolationReport, title: string, body: string, createdAt: strin
     .map((e) => ({ id: crypto.randomUUID(), userId: e.id, reportId: r.id, title, body, createdAt, read }))
 }
 
-function violationNotice(r: ViolationReport, read = false) {
+/** reports: toàn bộ báo cáo, để tính hệ số tái phạm */
+function violationNotice(r: ViolationReport, reports: ViolationReport[], read = false) {
+  const { nth, factor } = repeatInfo(r, reports)
+  const repeat = factor > 1 ? ` Đây là lần vi phạm thứ ${nth} của bạn trong quý nên điểm trừ ×${factor}.` : ''
   return build(
     r,
     r.violatorId ? 'Bạn bị ghi nhận lỗi 5S' : `${r.team} bị ghi nhận lỗi 5S`,
-    `${errorNames(r)}. Team bị trừ ${reportMinus(r.errorIds)} điểm. Bạn có ${APPEAL_HOURS} giờ để khiếu nại.`,
+    `${errorNames(r)}. Team bị trừ ${reportMinusFor(r, reports)} điểm.${repeat} Bạn có ${APPEAL_HOURS} giờ để khiếu nại.`,
     r.reviewedAt!,
     read,
   )
@@ -38,12 +41,12 @@ const age = (r: ViolationReport) => Date.now() - new Date(r.reviewedAt!).getTime
 const store = createStore<Notification[]>(
   seedReports
     .filter((r) => r.status === 'confirmed' && age(r) < 30 * 86_400_000)
-    .flatMap((r) => violationNotice(r, age(r) > APPEAL_HOURS * 3600_000)),
+    .flatMap((r) => violationNotice(r, seedReports, age(r) > APPEAL_HOURS * 3600_000)),
 )
 
 const push = (ns: Notification[]) => store.setState((all) => [...ns, ...all])
 
-export const notifyViolation = (r: ViolationReport) => push(violationNotice(r))
+export const notifyViolation = (r: ViolationReport, reports: ViolationReport[]) => push(violationNotice(r, reports))
 
 export function notifyAppealResult(r: ViolationReport) {
   const a = r.appeal!

@@ -8,6 +8,7 @@ import { submitAppeal, useReports } from '@/store/fiveS'
 import { useCurrentUser } from '@/store/session'
 import { APPEAL_HOURS, appealDeadline, canAppeal, isMine, timeLeft } from '@/lib/appeal'
 import { fmtDateTime, getPeriod, inPeriod, type PeriodType } from '@/lib/date'
+import { repeatInfo, reportMinusFor } from '@/lib/score'
 import { btn, Card, ErrorChips, EvidenceGallery, PeriodPicker, StatusBadge } from './components'
 
 // Đổi người dùng, hoặc mở từ thông báo khác → dựng lại trang để nhảy đúng kỳ của lỗi đó
@@ -150,6 +151,8 @@ function MyViolations({ focusId }: { focusId: string | null }) {
 
 function ViolationRow({ report: r, focused, onAppeal }: { report: ViolationReport; focused: boolean; onAppeal: () => void }) {
   const me = useCurrentUser()
+  const reports = useReports()
+  const repeat = repeatInfo(r, reports)
   const ref = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ block: 'center' })
@@ -163,6 +166,11 @@ function ViolationRow({ report: r, focused, onAppeal }: { report: ViolationRepor
           {r.reviewedAt && <> · HR xác nhận {fmtDateTime(r.reviewedAt)}</>}
         </div>
         <ErrorChips ids={r.errorIds} />
+        {r.status === 'confirmed' && repeat.factor > 1 && (
+          <p className="text-[13px] font-medium text-red-600">
+            Tái phạm lần {repeat.nth} trong quý: điểm trừ ×{repeat.factor} (team bị trừ {reportMinusFor(r, reports)} điểm)
+          </p>
+        )}
         {r.note && <p className="text-sm text-gray-700">{r.note}</p>}
 
         {canAppeal(r, me) && (

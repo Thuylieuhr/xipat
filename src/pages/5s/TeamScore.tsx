@@ -56,7 +56,8 @@ export default function TeamScorePage() {
         className="mt-6"
         extra={
           <span className="text-xs text-gray-500">
-            Mỗi quý bắt đầu với {SCORE.base} điểm. Cứ {SCORE.streak.weeks} tuần liên tiếp không có lỗi: +{SCORE.streak.points} điểm chuỗi.
+            Mỗi quý bắt đầu với {SCORE.base} điểm. Mỗi tuần không có lỗi +{SCORE.cleanWeek}, cả tháng không có lỗi thêm +{SCORE.cleanMonth}.
+            Cá nhân tái phạm trong quý: lần 2 trừ ×{SCORE.repeatFactor}, lần 3 ×{SCORE.repeatFactor ** 2}…
           </span>
         }
       >

@@ -6,7 +6,7 @@ import type { Appeal, ReportStatus, ViolationReport } from '@/data/mock5S'
 import { confirmReport, rejectReport, resolveAppeal, useReports } from '@/store/fiveS'
 import { useCurrentUser } from '@/store/session'
 import { fmtDateTime } from '@/lib/date'
-import { reportMinus, reportPlus } from '@/lib/score'
+import { repeatInfo, reportMinusFor, reportPlus } from '@/lib/score'
 import { btn, Card, ErrorChips, EvidenceGallery, StatusBadge, Violator } from './components'
 
 type Tab = Exclude<ReportStatus, 'overturned'> | 'appeal' | 'all'
@@ -143,6 +143,8 @@ function ReviewModal({ report: r, hrId, onClose }: { report: ViolationReport; hr
   const appealPending = r.appeal?.status === 'pending' && !self && r.appeal.byId !== hrId
   const reporterTeam = employeeById(r.reporterId)?.team ?? ''
   const plus = reportPlus(r.errorIds, reporterTeam, r.team)
+  const reports = useReports()
+  const repeat = repeatInfo(r, reports)
 
   const answerAppeal = (accept: boolean) => {
     resolveAppeal(r.id, hrId, accept, reason.trim())
@@ -223,7 +225,10 @@ function ReviewModal({ report: r, hrId, onClose }: { report: ViolationReport; hr
         </dd>
         <dt className="text-gray-500">Điểm</dt>
         <dd>
-          {r.team} <b className="text-red-600">−{reportMinus(r.errorIds)}</b>
+          {r.team} <b className="text-red-600">−{reportMinusFor(r, reports)}</b>
+          {repeat.factor > 1 && (
+            <span className="text-xs text-red-600"> (tái phạm lần {repeat.nth} trong quý, ×{repeat.factor})</span>
+          )}
           {plus > 0 && (
             <>
               {' '}· {reporterTeam} <b className="text-green-700">+{plus}</b>

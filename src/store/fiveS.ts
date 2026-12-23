@@ -45,7 +45,7 @@ const now = () => new Date().toISOString()
 
 export function confirmReport(id: string, hrId: string) {
   const r = update(id, isPending, () => ({ status: 'confirmed', reviewedBy: hrId, reviewedAt: now() }))
-  if (r) notifyViolation(r)
+  if (r) notifyViolation(r, store.getState())
 }
 
 export function rejectReport(id: string, hrId: string, reason: string) {

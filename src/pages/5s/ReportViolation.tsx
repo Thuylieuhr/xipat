@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, ImagePlus, Search, Send, X } from 'lucide-react'
 import { employees, employeeById, TEAMS, type Employee } from '@/data/mockEmployees'
-import { VIOLATION_GROUPS, type Evidence } from '@/data/mock5S'
+import { VIOLATION_GROUPS, violationErrorById, type Evidence } from '@/data/mock5S'
 import { submitReport, useReports } from '@/store/fiveS'
 import { useCurrentUser } from '@/store/session'
 import { fmtDateTime } from '@/lib/date'
-import { reportMinus, reportPlus, SCORE } from '@/lib/score'
+import { repeatedErrors, reportPlus, SCORE } from '@/lib/score'
 import { btn, Card, ErrorChips, Media, StatusBadge, Violator } from './components'
 
 const MAX_FILE_MB = 50
@@ -37,6 +37,10 @@ function ReportViolation() {
   }
   const valid = !errors.violator && !errors.items && !errors.files
   const targetTeam = unknown ? team : violatorId ? employeeById(violatorId)!.team : ''
+  // Lỗi người này đã bị xác nhận trước đó trong quý → lỗi đó bị trừ ×2
+  const repeated =
+    !unknown && violatorId ? repeatedErrors({ id: '', violatorId, createdAt: new Date().toISOString(), errorIds }, reports) : []
+  const minus = errorIds.reduce((n, id) => n + violationErrorById(id).minus * (repeated.includes(id) ? SCORE.repeatFactor : 1), 0)
 
   function reset(keepDone = false) {
     setUnknown(false)
@@ -185,8 +189,9 @@ function ReportViolation() {
               </div>
               {targetTeam && errorIds.length > 0 && (
                 <p className="mt-3 rounded-md bg-gray-50 px-3 py-2 text-[13px] text-gray-700">
-                  Khi HR xác nhận: {targetTeam} bị trừ <b className="text-red-600">{reportMinus(errorIds)} điểm</b>
-                  {!unknown && ` (×${SCORE.repeatFactor} với lỗi người này đã mắc trong quý)`}
+                  Khi HR xác nhận: {targetTeam} bị trừ <b className="text-red-600">{minus} điểm</b>
+                  {repeated.length > 0 &&
+                    ` (người này đã mắc lỗi "${repeated.map((id) => violationErrorById(id).name).join('", "')}" trong quý nên lỗi đó bị trừ ×${SCORE.repeatFactor})`}
                   {targetTeam === me.team ? (
                     '. Báo lỗi của chính team mình nên không được cộng điểm.'
                   ) : (

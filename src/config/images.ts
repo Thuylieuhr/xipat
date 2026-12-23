@@ -1,7 +1,7 @@
 // ===== Ảnh dùng trong app — đổi đường dẫn file ở đây =====
 // Để file ảnh trong src/assets/ rồi sửa đường dẫn ở dòng import. Khi build, Vite tự nhúng ảnh
 // (kể cả bản Streamlit 1 file HTML). Đặt giá trị = null để dùng bản vẽ sẵn bằng code.
-import rulesBanner from '@/assets/5s-champion-banner.png'
+import rulesBanner from '@/assets/5s-champion-banner.jpg'
 
 export const IMAGES = {
   /** Logo xipat. null = logo chữ vẽ bằng code (src/components/XipatLogo.tsx) */

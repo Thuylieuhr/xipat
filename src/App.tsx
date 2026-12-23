@@ -4,6 +4,7 @@ import Placeholder from '@/pages/Placeholder'
 import MyViolations from '@/pages/5s/MyViolations'
 import ReportViolation from '@/pages/5s/ReportViolation'
 import ReviewReports from '@/pages/5s/ReviewReports'
+import TeamScore from '@/pages/5s/TeamScore'
 import Statistics from '@/pages/5s/Statistics'
 
 export default function App() {
@@ -14,6 +15,7 @@ export default function App() {
         <Route path="/5s" element={<Navigate to="/5s/my-violations" replace />} />
         <Route path="/5s/my-violations" element={<MyViolations />} />
         <Route path="/5s/report" element={<ReportViolation />} />
+        <Route path="/5s/score" element={<TeamScore />} />
         <Route path="/5s/review" element={<ReviewReports />} />
         <Route path="/5s/stats" element={<Statistics />} />
         {/* Thêm route cho tính năng mới ở đây */}

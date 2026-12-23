@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Play, ShieldAlert } from 'lucide-react'
 import Modal from '@/components/Modal'
-import { violationItemById, type Evidence, type ReportStatus } from '@/data/mock5S'
+import { violationErrorById, type Evidence, type ReportStatus, type ViolationReport } from '@/data/mock5S'
+import { employeeById } from '@/data/mockEmployees'
 import { useCurrentUser } from '@/store/session'
 import type { PeriodType } from '@/lib/date'
 
@@ -9,6 +10,7 @@ const STATUS: Record<ReportStatus, { label: string; cls: string }> = {
   pending: { label: 'Chờ HR duyệt', cls: 'bg-amber-50 text-amber-700 ring-amber-200' },
   confirmed: { label: 'Đã xác nhận', cls: 'bg-green-50 text-green-700 ring-green-200' },
   rejected: { label: 'Đã từ chối', cls: 'bg-gray-100 text-gray-600 ring-gray-200' },
+  overturned: { label: 'Đã huỷ do khiếu nại', cls: 'bg-gray-100 text-gray-600 ring-gray-200' },
 }
 
 export function StatusBadge({ status }: { status: ReportStatus }) {
@@ -20,23 +22,37 @@ export function StatusBadge({ status }: { status: ReportStatus }) {
   )
 }
 
-export function ItemChips({ ids }: { ids: number[] }) {
+/** Các lỗi cụ thể kèm số điểm trừ */
+export function ErrorChips({ ids }: { ids: string[] }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {ids.map((id) => {
-        const it = violationItemById(id)
+        const e = violationErrorById(id)
         return (
           <span
             key={id}
+            title={`${e.item.id}. ${e.item.name}`}
             className={`rounded-md px-2 py-0.5 text-xs font-medium ${
-              it.group === 'A' ? 'bg-blue-50 text-blue-700' : 'bg-violet-50 text-violet-700'
+              e.item.group === 'A' ? 'bg-blue-50 text-blue-700' : 'bg-violet-50 text-violet-700'
             }`}
           >
-            {it.id}. {it.name}
+            {e.item.id}. {e.name} <b className="whitespace-nowrap text-red-600">−{e.minus}đ</b>
           </span>
         )
       })}
     </div>
+  )
+}
+
+/** Tên người vi phạm + team; không rõ ai thì ghi rõ lỗi tính cho team */
+export function Violator({ report: r }: { report: ViolationReport }) {
+  return (
+    <>
+      <div className={r.violatorId ? 'font-medium' : 'italic text-gray-500'}>
+        {r.violatorId ? employeeById(r.violatorId)?.name : 'Không rõ người'}
+      </div>
+      <div className="text-xs text-gray-500">{r.team}</div>
+    </>
   )
 }
 
@@ -101,7 +117,7 @@ export function Card({ title, extra, children, className = '' }: {
 
 export const btn = {
   primary: 'inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand/90 disabled:opacity-50',
-  secondary: 'inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50',
+  secondary: 'inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50',
   danger: 'inline-flex items-center gap-2 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50',
 }
 

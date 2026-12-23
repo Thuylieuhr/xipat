@@ -2,19 +2,29 @@ import { useState } from 'react'
 import { Check, Search, ShieldAlert, X } from 'lucide-react'
 import Modal from '@/components/Modal'
 import { employeeById } from '@/data/mockEmployees'
-import type { ReportStatus, ViolationReport } from '@/data/mock5S'
-import { confirmReport, rejectReport, useReports } from '@/store/fiveS'
+import type { Appeal, ReportStatus, ViolationReport } from '@/data/mock5S'
+import { confirmReport, rejectReport, resolveAppeal, useReports } from '@/store/fiveS'
 import { useCurrentUser } from '@/store/session'
 import { fmtDateTime } from '@/lib/date'
-import { btn, Card, EvidenceGallery, ItemChips, StatusBadge } from './components'
+import { reportMinus, reportPlus } from '@/lib/score'
+import { btn, Card, ErrorChips, EvidenceGallery, StatusBadge, Violator } from './components'
 
-type Tab = ReportStatus | 'all'
+type Tab = Exclude<ReportStatus, 'overturned'> | 'appeal' | 'all'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'pending', label: 'Chờ duyệt' },
+  { key: 'appeal', label: 'Khiếu nại' },
   { key: 'confirmed', label: 'Đã xác nhận' },
   { key: 'rejected', label: 'Đã từ chối' },
   { key: 'all', label: 'Tất cả' },
 ]
+const inTab = (r: ViolationReport, t: Tab) => t === 'all' || (t === 'appeal' ? !!r.appeal : r.status === t)
+const needsAction = (r: ViolationReport) => r.status === 'pending' || r.appeal?.status === 'pending'
+
+const APPEAL_LABEL: Record<Appeal['status'], string> = {
+  pending: 'Khiếu nại chờ xử lý',
+  accepted: 'Khiếu nại được chấp nhận',
+  rejected: 'Khiếu nại bị bác',
+}
 
 export default function ReviewReports() {
   const me = useCurrentUser()
@@ -34,10 +44,10 @@ export default function ReviewReports() {
   const name = (id: string) => employeeById(id)?.name ?? id
   const kw = q.trim().toLowerCase()
   const rows = reports
-    .filter((r) => tab === 'all' || r.status === tab)
-    .filter((r) => !kw || [name(r.violatorId), name(r.reporterId), r.team].some((s) => s.toLowerCase().includes(kw)))
+    .filter((r) => inTab(r, tab))
+    .filter((r) => !kw || [r.violatorId ? name(r.violatorId) : '', name(r.reporterId), r.team].some((s) => s.toLowerCase().includes(kw)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  const count = (t: Tab) => reports.filter((r) => t === 'all' || r.status === t).length
+  const count = (t: Tab) => reports.filter((r) => inTab(r, t)).length
   const opened = reports.find((r) => r.id === openId)
 
   return (
@@ -78,7 +88,7 @@ export default function ReviewReports() {
                 <th className="px-6 py-3 font-semibold">Thời gian</th>
                 <th className="px-3 py-3 font-semibold">Người vi phạm</th>
                 <th className="px-3 py-3 font-semibold">Người báo</th>
-                <th className="px-3 py-3 font-semibold">Hạng mục</th>
+                <th className="px-3 py-3 font-semibold">Lỗi</th>
                 <th className="px-3 py-3 font-semibold">Bằng chứng</th>
                 <th className="px-3 py-3 font-semibold">Trạng thái</th>
                 <th className="px-6 py-3" />
@@ -89,23 +99,27 @@ export default function ReviewReports() {
                 <tr key={r.id} className="align-top hover:bg-gray-50/60">
                   <td className="whitespace-nowrap px-6 py-3 text-gray-600">{fmtDateTime(r.createdAt)}</td>
                   <td className="px-3 py-3">
-                    <div className="font-medium">{name(r.violatorId)}</div>
-                    <div className="text-xs text-gray-500">{r.team}</div>
+                    <Violator report={r} />
                   </td>
                   <td className="px-3 py-3 text-gray-700">{name(r.reporterId)}</td>
                   <td className="max-w-[340px] px-3 py-3">
-                    <ItemChips ids={r.itemIds} />
+                    <ErrorChips ids={r.errorIds} />
                   </td>
                   <td className="whitespace-nowrap px-3 py-3 text-gray-600">{r.evidence.length} tệp</td>
                   <td className="px-3 py-3">
                     <StatusBadge status={r.status} />
+                    {r.appeal && (
+                      <div className={`mt-1 text-xs ${r.appeal.status === 'pending' ? 'font-medium text-amber-700' : 'text-gray-500'}`}>
+                        {APPEAL_LABEL[r.appeal.status]}
+                      </div>
+                    )}
                   </td>
                   <td className="px-6 py-3 text-right">
                     <button
-                      className={r.status === 'pending' ? btn.primary + ' !py-1.5' : btn.secondary + ' !py-1.5'}
+                      className={needsAction(r) ? btn.primary + ' !py-1.5' : btn.secondary + ' !py-1.5'}
                       onClick={() => setOpenId(r.id)}
                     >
-                      {r.status === 'pending' ? 'Kiểm tra' : 'Xem'}
+                      {needsAction(r) ? 'Kiểm tra' : 'Xem'}
                     </button>
                   </td>
                 </tr>
@@ -126,8 +140,25 @@ function ReviewModal({ report: r, hrId, onClose }: { report: ViolationReport; hr
   const name = (id: string) => employeeById(id)?.name ?? id
   const self = r.violatorId === hrId
   const pending = r.status === 'pending' && !self
+  const appealPending = r.appeal?.status === 'pending' && !self && r.appeal.byId !== hrId
+  const reporterTeam = employeeById(r.reporterId)?.team ?? ''
+  const plus = reportPlus(r.errorIds, reporterTeam, r.team)
 
-  const footer = !pending ? (
+  const answerAppeal = (accept: boolean) => {
+    resolveAppeal(r.id, hrId, accept, reason.trim())
+    onClose()
+  }
+
+  const footer = appealPending ? (
+    <>
+      <button className={btn.secondary} disabled={!reason.trim()} onClick={() => answerAppeal(false)}>
+        <X className="h-4 w-4" /> Giữ nguyên lỗi
+      </button>
+      <button className={btn.primary} disabled={!reason.trim()} onClick={() => answerAppeal(true)}>
+        <Check className="h-4 w-4" /> Chấp nhận, huỷ lỗi
+      </button>
+    </>
+  ) : !pending ? (
     <button className={btn.secondary} onClick={onClose}>Đóng</button>
   ) : rejecting ? (
     <>
@@ -165,7 +196,7 @@ function ReviewModal({ report: r, hrId, onClose }: { report: ViolationReport; hr
       <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-3 text-sm">
         <dt className="text-gray-500">Người vi phạm</dt>
         <dd className="font-medium">
-          {name(r.violatorId)} <span className="font-normal text-gray-500">· {r.team}</span>
+          <Violator report={r} />
         </dd>
         <dt className="text-gray-500">Người báo</dt>
         <dd>{name(r.reporterId)}</dd>
@@ -186,9 +217,19 @@ function ReviewModal({ report: r, hrId, onClose }: { report: ViolationReport; hr
             <dd>{r.rejectReason}</dd>
           </>
         )}
-        <dt className="text-gray-500">Hạng mục</dt>
+        <dt className="text-gray-500">Lỗi</dt>
         <dd>
-          <ItemChips ids={r.itemIds} />
+          <ErrorChips ids={r.errorIds} />
+        </dd>
+        <dt className="text-gray-500">Điểm</dt>
+        <dd>
+          {r.team} <b className="text-red-600">−{reportMinus(r.errorIds)}</b>
+          {plus > 0 && (
+            <>
+              {' '}· {reporterTeam} <b className="text-green-700">+{plus}</b>
+            </>
+          )}
+          {r.status !== 'confirmed' && <span className="text-gray-500"> {r.status === 'pending' ? '(khi xác nhận)' : '(không tính)'}</span>}
         </dd>
         {r.note && (
           <>
@@ -202,23 +243,38 @@ function ReviewModal({ report: r, hrId, onClose }: { report: ViolationReport; hr
         </dd>
       </dl>
 
-      {self && r.status === 'pending' && (
+      {r.appeal && (
+        <div className="mt-5 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
+          <div className="font-semibold text-amber-800">{APPEAL_LABEL[r.appeal.status]}</div>
+          <div className="mt-0.5 text-xs text-gray-500">
+            {name(r.appeal.byId)} gửi lúc {fmtDateTime(r.appeal.createdAt)}
+          </div>
+          <p className="mt-2 whitespace-pre-line">{r.appeal.reason}</p>
+          {r.appeal.response && (
+            <p className="mt-2 border-t border-amber-200 pt-2 text-gray-700">
+              <b>{name(r.appeal.resolvedBy!)} phản hồi:</b> {r.appeal.response}
+            </p>
+          )}
+        </div>
+      )}
+
+      {self && needsAction(r) && (
         <p className="mt-5 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
           Bạn là người vi phạm trong báo cáo này nên không thể tự duyệt. Vui lòng để HR khác xử lý.
         </p>
       )}
 
-      {rejecting && (
+      {(rejecting || appealPending) && (
         <div className="mt-5">
           <div className="mb-1.5 text-sm font-semibold">
-            Lý do từ chối <span className="text-red-600">*</span>
+            {appealPending ? 'Phản hồi khiếu nại' : 'Lý do từ chối'} <span className="text-red-600">*</span>
           </div>
           <textarea
             autoFocus
             rows={3}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Ví dụ: Ảnh không xác định được người vi phạm"
+            placeholder={appealPending ? 'Người khiếu nại sẽ nhận được phản hồi này' : 'Ví dụ: Ảnh không xác định được người vi phạm'}
             className="w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-brand focus:ring-1 focus:ring-brand"
           />
         </div>

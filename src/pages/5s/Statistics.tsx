@@ -2,11 +2,11 @@ import { Fragment, useState } from 'react'
 import { ChevronDown, Clock, TriangleAlert, Users, UsersRound } from 'lucide-react'
 import Modal from '@/components/Modal'
 import StatCard from '@/components/StatCard'
-import { employees, employeeById } from '@/data/mockEmployees'
-import { VIOLATION_ITEMS, violationItemById, type ViolationReport } from '@/data/mock5S'
+import { employeeById, TEAMS } from '@/data/mockEmployees'
+import { VIOLATION_ITEMS, violationErrorById, violationItemById, type ViolationReport } from '@/data/mock5S'
 import { useReports } from '@/store/fiveS'
 import { fmtDateTime, getPeriod, inPeriod, type PeriodType } from '@/lib/date'
-import { Card, EvidenceGallery, HrOnly, ItemChips, PeriodPicker } from './components'
+import { Card, EvidenceGallery, HrOnly, ErrorChips, PeriodPicker } from './components'
 
 // ===== Tuỳ chỉnh bố cục & biểu đồ — chỉnh ở đây =====
 const CONFIG = {
@@ -25,7 +25,9 @@ const CONFIG = {
 // =====================================================
 
 const PERIOD_TYPES: PeriodType[] = ['week', 'month', 'quarter', 'year']
-const TEAMS = [...new Set(employees.map((e) => e.team))].sort()
+
+/** Hạng mục của từng lỗi trong báo cáo (1 hạng mục có thể lặp lại nếu mắc nhiều lỗi) */
+const itemsOf = (r: ViolationReport) => r.errorIds.map((id) => violationErrorById(id).item.id)
 
 type Col = { key: string; label: string; value: number; color: string }
 /** Cột đang được bấm xem chi tiết */
@@ -52,11 +54,11 @@ function StatisticsView() {
   const confirmed = reports.filter((r) => r.status === 'confirmed' && inScope(r))
   const pending = reports.filter((r) => r.status === 'pending' && inScope(r)).length
 
-  // Đơn vị đếm: 1 hạng mục được tích trong 1 báo cáo đã xác nhận = 1 lỗi
-  const total = confirmed.reduce((n, r) => n + r.itemIds.length, 0)
+  // Đơn vị đếm: 1 lỗi cụ thể được tích trong 1 báo cáo đã xác nhận = 1 lỗi
+  const total = confirmed.reduce((n, r) => n + r.errorIds.length, 0)
   const tally = <K,>(key: (r: ViolationReport, itemId: number) => K) => {
     const m = new Map<K, number>()
-    confirmed.forEach((r) => r.itemIds.forEach((id) => m.set(key(r, id), (m.get(key(r, id)) ?? 0) + 1)))
+    confirmed.forEach((r) => itemsOf(r).forEach((id) => m.set(key(r, id), (m.get(key(r, id)) ?? 0) + 1)))
     return m
   }
 
@@ -74,11 +76,13 @@ function StatisticsView() {
 
   const groupA = [...itemCount].filter(([id]) => violationItemById(id).group === 'A').reduce((n, [, v]) => n + v, 0)
 
+  // Lỗi không rõ người chỉ tính cho team, không vào bảng nhân sự
   const byEmployee = [...tally((r) => r.violatorId)]
+    .flatMap(([id, n]) => (id ? [[id, n] as const] : []))
     .map(([id, errors]) => {
       const mine = confirmed.filter((r) => r.violatorId === id)
       const items = new Map<number, number>()
-      mine.forEach((r) => r.itemIds.forEach((i) => items.set(i, (items.get(i) ?? 0) + 1)))
+      mine.forEach((r) => itemsOf(r).forEach((i) => items.set(i, (items.get(i) ?? 0) + 1)))
       const [topItem] = [...items].sort((a, b) => b[1] - a[1])[0]
       return { emp: employeeById(id)!, team: mine[0].team, times: mine.length, errors, topItem }
     })
@@ -238,18 +242,21 @@ function DrillModal({ drill, reports, periodLabel, onClose }: {
 
   // Lỗi của 1 báo cáo được tính vào cột này
   const countIn = (r: ViolationReport) =>
-    drill.kind === 'team' ? (r.team === drill.key ? r.itemIds.length : 0) : r.itemIds.includes(Number(drill.key)) ? 1 : 0
+    drill.kind === 'team' ? (r.team === drill.key ? r.errorIds.length : 0) : itemsOf(r).filter((id) => id === Number(drill.key)).length
 
   const relevant = reports.filter((r) => countIn(r) > 0).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const colTotal = relevant.reduce((n, r) => n + countIn(r), 0)
 
-  const people = [...new Set(relevant.map((r) => r.violatorId))]
+  // Lỗi không rõ người gom thành 1 dòng cho mỗi team
+  const who = (r: ViolationReport) => r.violatorId ?? r.team
+  const people = [...new Set(relevant.map(who))]
     .map((id) => {
-      const rs = relevant.filter((r) => r.violatorId === id)
+      const rs = relevant.filter((r) => who(r) === id)
       const items = new Map<number, number>()
-      rs.forEach((r) => r.itemIds.forEach((i) => items.set(i, (items.get(i) ?? 0) + 1)))
+      rs.forEach((r) => itemsOf(r).forEach((i) => items.set(i, (items.get(i) ?? 0) + 1)))
       return {
-        emp: employeeById(id)!,
+        id,
+        emp: employeeById(id), // undefined = không rõ người
         team: rs[0].team,
         reports: rs,
         errors: rs.reduce((n, r) => n + countIn(r), 0),
@@ -267,7 +274,7 @@ function DrillModal({ drill, reports, periodLabel, onClose }: {
         <>
           {drill.kind === 'team' ? 'Team' : 'Lỗi'}: {drill.label}
           <span className="ml-2 text-sm font-normal text-gray-500">
-            · {periodLabel} · {colTotal} lỗi · {people.length} nhân sự
+            · {periodLabel} · {colTotal} lỗi · {people.filter((p) => p.emp).length} nhân sự
           </span>
         </>
       }
@@ -286,17 +293,17 @@ function DrillModal({ drill, reports, periodLabel, onClose }: {
         </thead>
         <tbody>
           {people.map((p, i) => {
-            const open = expanded === p.emp.id
+            const open = expanded === p.id
             return (
-              <Fragment key={p.emp.id}>
+              <Fragment key={p.id}>
                 <tr
                   className="cursor-pointer border-t border-gray-100 align-top hover:bg-gray-50"
-                  onClick={() => setExpanded(open ? null : p.emp.id)}
+                  onClick={() => setExpanded(open ? null : p.id)}
                 >
                   <td className="px-3 py-3 text-gray-500">{i + 1}</td>
                   <td className="px-3 py-3">
-                    <div className="font-medium">{p.emp.name}</div>
-                    <div className="text-xs text-gray-500">{p.emp.position}</div>
+                    <div className={p.emp ? 'font-medium' : 'italic text-gray-500'}>{p.emp?.name ?? 'Không rõ người'}</div>
+                    <div className="text-xs text-gray-500">{p.emp?.position ?? 'Tính chung cho team'}</div>
                   </td>
                   {drill.kind === 'item' && <td className="px-3 py-3 text-gray-700">{p.team}</td>}
                   <td className="px-3 py-3 text-right font-semibold text-red-600">{p.errors}</td>
@@ -328,7 +335,7 @@ function DrillModal({ drill, reports, periodLabel, onClose }: {
                               <div className="text-xs text-gray-500">
                                 {fmtDateTime(r.createdAt)} · Người báo: {employeeById(r.reporterId)?.name}
                               </div>
-                              <ItemChips ids={r.itemIds} />
+                              <ErrorChips ids={r.errorIds} />
                               {r.note && <p className="text-gray-700">{r.note}</p>}
                             </div>
                             <EvidenceGallery items={r.evidence} size={56} />

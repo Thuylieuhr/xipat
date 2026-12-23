@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck, ImagePlus, Search, Send, X } from 'lucide-react'
-import { employees, employeeById, type Employee } from '@/data/mockEmployees'
+import { employees, employeeById, TEAMS, type Employee } from '@/data/mockEmployees'
 import { VIOLATION_GROUPS, type Evidence } from '@/data/mock5S'
 import { submitReport, useReports } from '@/store/fiveS'
 import { useCurrentUser } from '@/store/session'
 import { fmtDateTime } from '@/lib/date'
-import { btn, Card, ItemChips, Media, StatusBadge } from './components'
+import { reportMinus, reportPlus } from '@/lib/score'
+import { btn, Card, ErrorChips, Media, StatusBadge, Violator } from './components'
 
 const MAX_FILE_MB = 50
 
@@ -19,8 +20,10 @@ function ReportViolation() {
   const me = useCurrentUser()
   const reports = useReports()
 
+  const [unknown, setUnknown] = useState(false) // không rõ ai vi phạm → chọn team
   const [violatorId, setViolatorId] = useState<string | null>(null)
-  const [itemIds, setItemIds] = useState<number[]>([])
+  const [team, setTeam] = useState('')
+  const [errorIds, setErrorIds] = useState<string[]>([])
   const [files, setFiles] = useState<Evidence[]>([])
   const [note, setNote] = useState('')
   const [touched, setTouched] = useState(false)
@@ -28,15 +31,18 @@ function ReportViolation() {
   const [done, setDone] = useState(false)
 
   const errors = {
-    violator: !violatorId && 'Vui lòng chọn người vi phạm',
-    items: itemIds.length === 0 && 'Vui lòng chọn ít nhất 1 hạng mục vi phạm',
+    violator: unknown ? !team && 'Vui lòng chọn team vi phạm' : !violatorId && 'Vui lòng chọn người vi phạm',
+    items: errorIds.length === 0 && 'Vui lòng chọn ít nhất 1 lỗi',
     files: files.length === 0 && 'Vui lòng tải lên ít nhất 1 ảnh hoặc video làm bằng chứng',
   }
   const valid = !errors.violator && !errors.items && !errors.files
+  const targetTeam = unknown ? team : violatorId ? employeeById(violatorId)!.team : ''
 
   function reset(keepDone = false) {
+    setUnknown(false)
     setViolatorId(null)
-    setItemIds([])
+    setTeam('')
+    setErrorIds([])
     setFiles([])
     setNote('')
     setTouched(false)
@@ -44,8 +50,8 @@ function ReportViolation() {
     if (!keepDone) setDone(false)
   }
 
-  function toggleItem(id: number) {
-    setItemIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id].sort((a, b) => a - b)))
+  function toggleError(id: string) {
+    setErrorIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
   }
 
   function addFiles(list: FileList | null) {
@@ -76,7 +82,13 @@ function ReportViolation() {
     e.preventDefault()
     setTouched(true)
     if (!valid) return
-    submitReport({ reporterId: me.id, violatorId: violatorId!, itemIds, evidence: files, note: note.trim() || undefined })
+    submitReport({
+      reporterId: me.id,
+      target: unknown ? { team } : { violatorId: violatorId! },
+      errorIds,
+      evidence: files,
+      note: note.trim() || undefined,
+    })
     reset(true)
     setDone(true)
   }
@@ -101,37 +113,88 @@ function ReportViolation() {
         <Card>
           <div className="space-y-6 px-6 py-5">
             <Field label="Người vi phạm" error={touched && errors.violator}>
-              <EmployeePicker value={violatorId} onChange={setViolatorId} excludeId={me.id} />
+              <div className="mb-3 flex gap-6">
+                {[
+                  { value: false, label: 'Biết rõ người vi phạm' },
+                  { value: true, label: 'Không rõ ai, chỉ chọn team' },
+                ].map((o) => (
+                  <label key={o.label} className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="target"
+                      className="h-4 w-4 accent-brand"
+                      checked={unknown === o.value}
+                      onChange={() => setUnknown(o.value)}
+                    />
+                    {o.label}
+                  </label>
+                ))}
+              </div>
+              {unknown ? (
+                <select
+                  value={team}
+                  onChange={(e) => setTeam(e.target.value)}
+                  aria-label="Team vi phạm"
+                  className="w-[420px] rounded-md border border-gray-300 bg-white px-3 py-2 outline-none focus:border-brand focus:ring-1 focus:ring-brand"
+                >
+                  <option value="">Chọn team vi phạm…</option>
+                  {TEAMS.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              ) : (
+                <EmployeePicker value={violatorId} onChange={setViolatorId} excludeId={me.id} />
+              )}
             </Field>
 
-            <Field label="Hạng mục vi phạm" error={touched && errors.items}>
+            <Field label="Lỗi vi phạm" error={touched && errors.items}>
               <div className="grid grid-cols-2 gap-6">
                 {VIOLATION_GROUPS.map((g) => (
                   <div key={g.key}>
                     <div className="mb-2 text-xs font-semibold uppercase text-gray-500">{g.title}</div>
-                    <div className="space-y-1">
+                    <div className="space-y-3">
                       {g.items.map((it) => (
-                        <label
-                          key={it.id}
-                          className={`flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 ${
-                            itemIds.includes(it.id) ? 'border-brand bg-blue-50/50' : 'border-gray-200 hover:bg-gray-50'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            className="h-4 w-4 accent-brand"
-                            checked={itemIds.includes(it.id)}
-                            onChange={() => toggleItem(it.id)}
-                          />
-                          <span>
+                        <div key={it.id}>
+                          <div className="mb-1 text-[13px] font-medium text-gray-700" title={it.standards.join('\n')}>
                             {it.id}. {it.name}
-                          </span>
-                        </label>
+                          </div>
+                          <div className="space-y-1">
+                            {it.errors.map((e) => (
+                              <label
+                                key={e.id}
+                                className={`flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 ${
+                                  errorIds.includes(e.id) ? 'border-brand bg-blue-50/50' : 'border-gray-200 hover:bg-gray-50'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  className="h-4 w-4 flex-none accent-brand"
+                                  checked={errorIds.includes(e.id)}
+                                  onChange={() => toggleError(e.id)}
+                                />
+                                <span className="flex-1">{e.name}</span>
+                                <span className="whitespace-nowrap text-xs font-semibold text-red-600">−{e.minus}đ</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
                       ))}
                     </div>
                   </div>
                 ))}
               </div>
+              {targetTeam && errorIds.length > 0 && (
+                <p className="mt-3 rounded-md bg-gray-50 px-3 py-2 text-[13px] text-gray-700">
+                  Khi HR xác nhận: {targetTeam} bị trừ <b className="text-red-600">{reportMinus(errorIds)} điểm</b>
+                  {targetTeam === me.team ? (
+                    '. Báo lỗi của chính team mình nên không được cộng điểm.'
+                  ) : (
+                    <>
+                      , {me.team} được cộng <b className="text-green-700">{reportPlus(errorIds, me.team, targetTeam)} điểm</b>.
+                    </>
+                  )}
+                </p>
+              )}
             </Field>
 
             <Field label="Ảnh / video bằng chứng" error={(touched && errors.files) || fileError}>
@@ -206,7 +269,7 @@ function ReportViolation() {
               <tr>
                 <th className="px-6 py-3 font-semibold">Thời gian</th>
                 <th className="px-3 py-3 font-semibold">Người vi phạm</th>
-                <th className="px-3 py-3 font-semibold">Hạng mục</th>
+                <th className="px-3 py-3 font-semibold">Lỗi</th>
                 <th className="px-6 py-3 font-semibold">Trạng thái</th>
               </tr>
             </thead>
@@ -215,11 +278,10 @@ function ReportViolation() {
                 <tr key={r.id} className="align-top">
                   <td className="whitespace-nowrap px-6 py-3 text-gray-600">{fmtDateTime(r.createdAt)}</td>
                   <td className="px-3 py-3">
-                    <div className="font-medium">{employeeById(r.violatorId)?.name}</div>
-                    <div className="text-xs text-gray-500">{r.team}</div>
+                    <Violator report={r} />
                   </td>
                   <td className="px-3 py-3">
-                    <ItemChips ids={r.itemIds} />
+                    <ErrorChips ids={r.errorIds} />
                   </td>
                   <td className="px-6 py-3">
                     <StatusBadge status={r.status} />

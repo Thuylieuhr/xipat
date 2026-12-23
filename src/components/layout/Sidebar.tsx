@@ -24,6 +24,7 @@ export const MENU: MenuItem[] = [
     children: [
       { label: 'Lỗi của tôi', to: '/5s/my-violations' },
       { label: 'Báo lỗi', to: '/5s/report' },
+      { label: 'Điểm team', to: '/5s/score' },
       { label: 'Duyệt báo lỗi', to: '/5s/review', roles: ['hr'] },
       { label: 'Báo cáo thống kê', to: '/5s/stats', roles: ['hr'] },
     ],
@@ -43,7 +44,7 @@ export default function Sidebar() {
     children: m.children?.filter((c) => !c.roles || c.roles.includes(user.role)),
   }))
   const badges: Record<string, number> = {
-    '/5s/review': reports.filter((r) => r.status === 'pending').length,
+    '/5s/review': reports.filter((r) => r.status === 'pending' || r.appeal?.status === 'pending').length,
   }
 
   return (

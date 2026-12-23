@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Bell, Globe, Moon } from 'lucide-react'
+import { Globe, Moon } from 'lucide-react'
+import NotificationBell from './NotificationBell'
 import { employees, ROLE_LABEL } from '@/data/mockEmployees'
 import { setCurrentUser, useCurrentUser } from '@/store/session'
 
@@ -24,7 +25,7 @@ export default function Header() {
           ))}
         </select>
       </label>
-      <IconBtn><Bell className="h-4 w-4" /></IconBtn>
+      <NotificationBell key={user.id} />
       <IconBtn><Globe className="h-4 w-4" /></IconBtn>
       {(['VI', 'EN'] as const).map((l) => (
         <button

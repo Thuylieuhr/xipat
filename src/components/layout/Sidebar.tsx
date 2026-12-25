@@ -23,10 +23,10 @@ export const MENU: MenuItem[] = [
     key: '5s', label: '5S', icon: ClipboardCheck,
     children: [
       { label: 'Tổng quan', to: '/5s/overview' },
-      { label: 'Hạng của team', to: '/5s/score' },
       { label: 'Báo lỗi', to: '/5s/report' },
       { label: 'Lỗi của tôi', to: '/5s/my-violations' },
       { label: 'Thể lệ 5S Champion', to: '/5s/rules' },
+      // Hạng của team không có trên menu: xem ở Tổng quan, bấm khối "Hạng của team" để mở trang chi tiết (xem các quý trước)
       // Màn của HR để dưới cùng
       { label: 'Duyệt báo lỗi', to: '/5s/review', roles: ['hr'] },
       { label: 'Báo cáo thống kê', to: '/5s/stats', roles: ['hr'] },

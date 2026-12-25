@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   ChevronRight, KeyRound, LogOut, ClipboardCheck, type LucideIcon,
@@ -22,22 +22,25 @@ export const MENU: MenuItem[] = [
   {
     key: '5s', label: '5S', icon: ClipboardCheck,
     children: [
-      { label: 'Thể lệ 5S Champion', to: '/5s/rules' },
-      { label: 'Lỗi của tôi', to: '/5s/my-violations' },
+      { label: 'Tổng quan', to: '/5s/overview' },
+      { label: 'Hạng của team', to: '/5s/score' },
       { label: 'Báo lỗi', to: '/5s/report' },
-      { label: 'Điểm team', to: '/5s/score' },
+      { label: 'Lỗi của tôi', to: '/5s/my-violations' },
+      { label: 'Thể lệ 5S Champion', to: '/5s/rules' },
+      // Màn của HR để dưới cùng
       { label: 'Duyệt báo lỗi', to: '/5s/review', roles: ['hr'] },
       { label: 'Báo cáo thống kê', to: '/5s/stats', roles: ['hr'] },
     ],
   },
 ]
 
-export default function Sidebar() {
+/** mobileOpen: trên điện thoại menu là ngăn kéo, mở bằng nút ở Header */
+export default function Sidebar({ mobileOpen }: { mobileOpen: boolean }) {
   const { pathname } = useLocation()
   const user = useCurrentUser()
   const reports = useReports()
   const [open, setOpen] = useState<string | null>(
-    () => MENU.find((m) => m.children?.some((c) => pathname.startsWith(c.to)))?.key ?? null,
+    () => MENU.find((m) => m.children?.some((c) => pathname.startsWith(c.to)))?.key ?? MENU[0].key,
   )
 
   const menu = MENU.map((m) => ({
@@ -49,8 +52,10 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="sticky top-0 flex h-screen w-[219px] flex-none flex-col border-r border-gray-200 bg-white">
-      <nav className="flex flex-col gap-1 px-2.5 py-4">
+    <aside className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-[260px] flex-none flex-col border-r border-gray-200 bg-white transition-transform md:visible md:sticky md:top-0 md:z-auto md:h-screen md:w-[219px] md:translate-x-0 ${
+        mobileOpen ? '' : 'invisible -translate-x-full'
+      }`}>
+      <nav className="flex flex-col gap-1 overflow-y-auto px-2.5 py-4">
         {menu.map((item) => {
           const Icon = item.icon
           const active = item.children?.some((c) => pathname.startsWith(c.to)) ?? pathname === item.to
@@ -79,12 +84,17 @@ export default function Sidebar() {
               </button>
               {isOpen && (
                 <div className="ml-[31px] mt-1 flex flex-col gap-0.5 border-l border-gray-200 pl-2">
-                  {item.children.map((c) => (
+                  {item.children.map((c, i, all) => (
+                    <Fragment key={c.to}>
+                    {c.roles && !all[i - 1]?.roles && (
+                      <div className="mt-2 border-t border-gray-200 px-2.5 pb-1 pt-3 text-[11px] font-semibold uppercase text-gray-400">
+                        Dành cho HR
+                      </div>
+                    )}
                     <NavLink
-                      key={c.to}
                       to={c.to}
                       className={({ isActive }) =>
-                        `rounded-md px-2.5 py-2 text-[13px] hover:bg-gray-100 ${
+                        `rounded-md px-2.5 py-3 text-[15px] md:py-2 md:text-[13px] hover:bg-gray-100 ${
                           isActive ? 'bg-gray-100 font-semibold text-gray-900' : 'text-gray-600'
                         }`
                       }
@@ -98,6 +108,7 @@ export default function Sidebar() {
                         )}
                       </span>
                     </NavLink>
+                    </Fragment>
                   ))}
                 </div>
               )}

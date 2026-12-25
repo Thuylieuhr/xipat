@@ -17,7 +17,7 @@ st.markdown(
     <style>
       header[data-testid="stHeader"], footer, #MainMenu { display: none !important; }
       .block-container, [data-testid="stMainBlockContainer"] { padding: 0 !important; max-width: 100% !important; }
-      iframe { display: block; height: 100vh !important; }
+      iframe { display: block; height: 100vh !important; height: 100dvh !important; }
     </style>
     """,
     unsafe_allow_html=True,

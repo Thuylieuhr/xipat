@@ -1,6 +1,6 @@
 import { VIOLATION_ITEMS, violationErrorById, type ViolationReport } from '@/data/mock5S'
 import { employeeById, TEAMS } from '@/data/mockEmployees'
-import { getPeriod, inPeriod, type Period } from './date'
+import { dayKey, getPeriod, inPeriod, type Period } from './date'
 
 // ===== Thể lệ 5S Champion — chỉnh ở đây, màn Thể lệ và Điểm team tự cập nhật theo =====
 export const CAMPAIGN = {
@@ -32,40 +32,102 @@ export const POINT_RANGE = {
   plus: [Math.min(...allErrors.map((e) => e.plus)), Math.max(...allErrors.map((e) => e.plus))],
 }
 
-/** Điểm trừ gốc của các lỗi, chưa tính tái phạm */
-export const reportMinus = (errorIds: string[]) => errorIds.reduce((n, id) => n + violationErrorById(id).minus, 0)
-
 /** Điểm cộng cho team phát hiện. Báo lỗi chính team mình thì không được cộng. */
-export const reportPlus = (errorIds: string[], reporterTeam: string, violatorTeam: string) =>
+const reportPlus = (errorIds: string[], reporterTeam: string | undefined, violatorTeam: string) =>
   reporterTeam === violatorTeam ? 0 : errorIds.reduce((n, id) => n + violationErrorById(id).plus, 0)
 
+// ---------- Báo trùng ----------
+// Cùng người (hoặc cùng team nếu không rõ ai) + cùng lỗi + cùng ngày vi phạm = cùng 1 lần vi phạm, chỉ tính điểm 1 lần.
+
+type ViolationRef = Pick<ViolationReport, 'violatorId' | 'team' | 'occurredAt'>
+const violationKey = (r: ViolationRef, errorId: string) => `${r.violatorId ?? r.team}|${errorId}|${dayKey(r.occurredAt)}`
+
+/** Các báo cáo khác (chưa bị từ chối/huỷ) ghi nhận cùng lần vi phạm, kèm những lỗi bị trùng */
+export function duplicatesOf(r: ViolationRef & { id?: string; errorIds: string[] }, reports: ViolationReport[]) {
+  const keys = new Set(r.errorIds.map((id) => violationKey(r, id)))
+  return reports
+    .filter((x) => x.id !== r.id && (x.status === 'pending' || x.status === 'confirmed'))
+    .map((report) => ({ report, errorIds: report.errorIds.filter((id) => keys.has(violationKey(report, id))) }))
+    .filter((d) => d.errorIds.length > 0)
+}
+
+type Owners = { minus: Map<string, string>; plus: Map<string, string> } // lần vi phạm → id báo cáo
+const cache = new WeakMap<ViolationReport[], Owners>()
+
 /**
- * Các lỗi trong báo cáo `r` bị tính tái phạm: cùng người đã bị xác nhận cùng lỗi đó trước đây trong quý.
+ * Mỗi lần vi phạm được tính vào báo cáo nào:
+ * - Điểm trừ gắn với báo cáo được HR xác nhận trước, để thông báo và khiếu nại của người vi phạm không bị nhảy sang báo cáo khác.
+ * - Điểm cộng thuộc về báo cáo gửi trước.
+ * Khiếu nại được chấp nhận thì mọi báo cáo trùng lần vi phạm đó đều không tính nữa.
+ */
+function ownersOf(reports: ViolationReport[]): Owners {
+  const cached = cache.get(reports)
+  if (cached) return cached
+  const voided = new Set(
+    reports
+      .filter((r) => r.status === 'overturned')
+      .flatMap((r) => (r.appeal?.errorIds ?? r.errorIds).map((id) => violationKey(r, id))),
+  )
+  const confirmed = reports.filter((r) => r.status === 'confirmed')
+  const firstBy = (time: (r: ViolationReport) => string) => {
+    const m = new Map<string, string>()
+    for (const r of [...confirmed].sort((a, b) => time(a).localeCompare(time(b))))
+      for (const id of r.errorIds) {
+        const k = violationKey(r, id)
+        if (!voided.has(k) && !m.has(k)) m.set(k, r.id)
+      }
+    return m
+  }
+  const owners = { minus: firstBy((r) => r.reviewedAt!), plus: firstBy((r) => r.createdAt) }
+  cache.set(reports, owners)
+  return owners
+}
+
+/** Các lỗi trong báo cáo thực sự bị trừ điểm (bỏ lỗi trùng) */
+export const countedErrors = (r: ViolationReport, reports: ViolationReport[]) =>
+  r.errorIds.filter((id) => ownersOf(reports).minus.get(violationKey(r, id)) === r.id)
+
+/** Các lỗi trong báo cáo được cộng điểm cho team báo (bỏ lỗi team khác đã báo trước) */
+export const creditedErrors = (r: ViolationReport, reports: ViolationReport[]) =>
+  r.errorIds.filter((id) => ownersOf(reports).plus.get(violationKey(r, id)) === r.id)
+
+// ---------- Điểm của 1 báo cáo ----------
+
+/**
+ * Các lỗi trong báo cáo `r` bị tính tái phạm: cùng người đã mắc cùng lỗi đó vào ngày trước trong quý (theo ngày vi phạm).
  * Lỗi chung của team (không rõ người) không tính tái phạm. Lỗi bị huỷ do khiếu nại không còn được đếm.
  */
-export function repeatedErrors(r: Pick<ViolationReport, 'id' | 'violatorId' | 'createdAt' | 'errorIds'>, reports: ViolationReport[]) {
+export function repeatedErrors(r: ViolationReport, reports: ViolationReport[]) {
   if (!r.violatorId) return []
-  const quarter = getPeriod('quarter', 0, new Date(r.createdAt))
-  const before = reports.filter(
-    (x) =>
-      x.id !== r.id &&
-      x.status === 'confirmed' &&
-      x.violatorId === r.violatorId &&
-      inPeriod(x.createdAt, quarter) &&
-      (x.createdAt < r.createdAt || (x.createdAt === r.createdAt && x.id < r.id)),
-  )
-  return r.errorIds.filter((id) => before.some((x) => x.errorIds.includes(id)))
+  const quarter = getPeriod('quarter', 0, new Date(r.occurredAt))
+  const day = dayKey(r.occurredAt)
+  const before = reports
+    .filter((x) => x.status === 'confirmed' && x.violatorId === r.violatorId && inPeriod(x.occurredAt, quarter) && dayKey(x.occurredAt) < day)
+    .flatMap((x) => countedErrors(x, reports))
+  return countedErrors(r, reports).filter((id) => before.includes(id))
 }
 
 /** Điểm trừ của 1 lỗi trong báo cáo, đã tính tái phạm */
 const errorMinus = (id: string, repeated: string[]) =>
   violationErrorById(id).minus * (repeated.includes(id) ? SCORE.repeatFactor : 1)
 
-/** Điểm trừ thực tế của 1 báo cáo (đã tính tái phạm) */
-export function reportMinusFor(r: ViolationReport, reports: ViolationReport[]) {
+/** Tác động điểm thực tế của 1 báo cáo đã xác nhận */
+export function reportImpact(r: ViolationReport, reports: ViolationReport[]) {
   const repeated = repeatedErrors(r, reports)
-  return r.errorIds.reduce((n, id) => n + errorMinus(id, repeated), 0)
+  return {
+    repeated,
+    minus: countedErrors(r, reports).reduce((n, id) => n + errorMinus(id, repeated), 0),
+    plus: reportPlus(creditedErrors(r, reports), employeeById(r.reporterId)?.team, r.team),
+  }
 }
+
+/** Tác động điểm nếu HR xác nhận báo cáo này ngay bây giờ */
+export function previewImpact(r: ViolationReport, reports: ViolationReport[]) {
+  const confirmed: ViolationReport = { ...r, status: 'confirmed', reviewedAt: new Date().toISOString() }
+  return reportImpact(confirmed, [...reports.filter((x) => x.id !== r.id), confirmed])
+}
+
+// ---------- Điểm team ----------
 
 export type ScoreEntry = { key: string; kind: 'minus' | 'plus' | 'streak'; at: string; label: string; points: number }
 export type TeamScore = {
@@ -83,11 +145,11 @@ const short = (d: Date) => `${String(d.getDate()).padStart(2, '0')}/${String(d.g
 
 /**
  * Tính điểm mọi team trong 1 quý, xếp hạng giảm dần (bằng điểm = cùng hạng).
- * Chỉ tính báo cáo đã xác nhận, theo thời điểm báo lỗi.
+ * Chỉ tính báo cáo đã xác nhận, theo ngày vi phạm (không theo ngày gửi); lỗi báo trùng tính 1 lần.
  * Điểm chuỗi chỉ tính khi tuần/tháng đã kết thúc; tuần phải nằm trọn trong quý. Chuỗi bắt đầu lại mỗi quý.
  */
 export function scoreTeams(reports: ViolationReport[], quarter: Period, now = new Date()): TeamScore[] {
-  const confirmed = reports.filter((r) => r.status === 'confirmed' && inPeriod(r.createdAt, quarter))
+  const confirmed = reports.filter((r) => r.status === 'confirmed' && inPeriod(r.occurredAt, quarter))
 
   const weeks: Period[] = []
   for (let i = 0; ; i++) {
@@ -101,23 +163,23 @@ export function scoreTeams(reports: ViolationReport[], quarter: Period, now = ne
 
   const scores = TEAMS.map((team) => {
     const entries: ScoreEntry[] = []
-    const against = confirmed.filter((r) => r.team === team)
-    const clean = (p: Period) => !against.some((r) => inPeriod(r.createdAt, p))
+    const against = confirmed.filter((r) => r.team === team && countedErrors(r, reports).length > 0)
+    const clean = (p: Period) => !against.some((r) => inPeriod(r.occurredAt, p))
     const endOf = (p: Period) => new Date(p.end.getTime() - 1).toISOString()
 
     for (const r of against) {
       const repeated = repeatedErrors(r, reports)
-      for (const id of r.errorIds) {
+      for (const id of countedErrors(r, reports)) {
         const tag = repeated.includes(id) ? ` (cá nhân tái phạm, ×${SCORE.repeatFactor})` : ''
-        entries.push({ key: `${r.id}-${id}`, kind: 'minus', at: r.createdAt, label: violationErrorById(id).name + tag, points: -errorMinus(id, repeated) })
+        entries.push({ key: `${r.id}-${id}`, kind: 'minus', at: r.occurredAt, label: violationErrorById(id).name + tag, points: -errorMinus(id, repeated) })
       }
     }
 
     for (const r of confirmed) {
       if (employeeById(r.reporterId)?.team !== team || r.team === team) continue
-      for (const id of r.errorIds) {
+      for (const id of creditedErrors(r, reports)) {
         const e = violationErrorById(id)
-        entries.push({ key: `${r.id}-${id}-p`, kind: 'plus', at: r.createdAt, label: `Phát hiện: ${e.name}`, points: e.plus })
+        entries.push({ key: `${r.id}-${id}-p`, kind: 'plus', at: r.occurredAt, label: `Phát hiện: ${e.name}`, points: e.plus })
       }
     }
 

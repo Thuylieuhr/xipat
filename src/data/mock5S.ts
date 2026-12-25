@@ -137,6 +137,7 @@ export type Appeal = {
   resolvedBy?: string
   resolvedAt?: string
   response?: string // phản hồi của HR
+  errorIds?: string[] // các lỗi bị trừ điểm tại lúc khiếu nại (bỏ lỗi trùng); trống = mọi lỗi trong báo cáo
 }
 
 export type ViolationReport = {
@@ -147,7 +148,8 @@ export type ViolationReport = {
   errorIds: string[]
   evidence: Evidence[]
   note?: string
-  createdAt: string // ISO
+  occurredAt: string // ISO, lúc vi phạm: điểm, chuỗi và tái phạm tính theo mốc này
+  createdAt: string // ISO, lúc gửi báo cáo
   status: ReportStatus
   reviewedBy?: string
   reviewedAt?: string
@@ -203,9 +205,11 @@ const SEED: Seed[] = [
   ['e8', 'e5', ['1b'], ago(0, 20), 'confirmed', {
     appeal: { byId: 'e5', reason: 'Lúc đó mình chỉ đi lấy nước, chưa ra về.', createdAt: ago(0, 4), status: 'pending' },
   }],
+  // Báo trùng với lỗi 1a của e13 ở trên, chờ HR duyệt
+  ['e12', 'e13', ['1a'], ago(0, 2), 'pending', { occurredAt: ago(0, 3) }],
   // Báo cáo khác
   ['e4', 'e6', ['3a'], ago(0, 5), 'pending'],
-  ['e8', 'e2', ['1a', '2a'], ago(2), 'pending'],
+  ['e8', 'e2', ['1a', '2a'], ago(2), 'pending', { occurredAt: ago(3) }], // báo sau 1 ngày
   ['e9', 'e10', ['6a'], ago(6), 'confirmed'],
 ]
 
@@ -247,6 +251,7 @@ export const seedReports: ViolationReport[] = [...SEED, ...generated()].map(([re
     team: violator?.team ?? target,
     errorIds,
     evidence: Array.from({ length: (i % 2) + 1 }, (_, k) => placeholder(`Ảnh minh hoạ ${k + 1}`, COLORS[(i + k) % COLORS.length])),
+    occurredAt: createdAt,
     createdAt,
     status,
     ...(reviewed && { reviewedBy: 'hr1', reviewedAt: (reviewedAt > new Date() ? new Date() : reviewedAt).toISOString() }),

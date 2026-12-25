@@ -6,9 +6,9 @@ import StatCard from '@/components/StatCard'
 import { VIOLATION_GROUPS, violationErrorById, type ViolationReport } from '@/data/mock5S'
 import { submitAppeal, useReports } from '@/store/fiveS'
 import { useCurrentUser } from '@/store/session'
-import { APPEAL_HOURS, appealDeadline, canAppeal, isMine, timeLeft } from '@/lib/appeal'
+import { APPEAL_TERM, appealDeadline, canAppeal, fmtDeadline, isMine, replyDeadline } from '@/lib/appeal'
 import { fmtDateTime, getPeriod, inPeriod, type PeriodType } from '@/lib/date'
-import { repeatedErrors, reportMinusFor, SCORE } from '@/lib/score'
+import { countedErrors, reportImpact, SCORE } from '@/lib/score'
 import { btn, Card, ErrorChips, EvidenceGallery, PeriodPicker, StatusBadge } from './components'
 
 // Đổi người dùng, hoặc mở từ thông báo khác → dựng lại trang để nhảy đúng kỳ của lỗi đó
@@ -25,23 +25,23 @@ function MyViolations({ focusId }: { focusId: string | null }) {
   const [offset, setOffset] = useState(() => {
     const r = reports.find((x) => x.id === focusId)
     if (!r) return 0
-    const [d, now] = [new Date(r.createdAt), new Date()]
+    const [d, now] = [new Date(r.occurredAt), new Date()]
     return (d.getFullYear() - now.getFullYear()) * 12 + d.getMonth() - now.getMonth()
   })
   const [appealId, setAppealId] = useState<string | null>(null)
   const period = getPeriod(type, offset)
 
-  // Vẽ lại mỗi phút để cập nhật thời gian khiếu nại còn lại
+  // Vẽ lại mỗi phút để ẩn nút khiếu nại khi hết hạn
   const [, tick] = useState(0)
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 60_000)
     return () => clearInterval(t)
   }, [])
 
-  // Lỗi đã huỷ do khiếu nại vẫn hiện trong danh sách nhưng không được đếm
+  // Lỗi đã huỷ do khiếu nại vẫn hiện trong danh sách nhưng không được đếm. Báo cáo trùng hoàn toàn thì bỏ qua.
   const visible = reports
-    .filter((r) => isMine(r, me) && (r.status === 'confirmed' || r.status === 'overturned') && inPeriod(r.createdAt, period))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .filter((r) => isMine(r, me) && (r.status === 'overturned' || countedErrors(r, reports).length > 0) && inPeriod(r.occurredAt, period))
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
   const personal = visible.filter((r) => r.violatorId)
   const ofTeam = visible.filter((r) => !r.violatorId)
 
@@ -51,7 +51,7 @@ function MyViolations({ focusId }: { focusId: string | null }) {
   personal
     .filter((r) => r.status === 'confirmed')
     .forEach((r) =>
-      r.errorIds.forEach((id) => {
+      countedErrors(r, reports).forEach((id) => {
         const { item } = violationErrorById(id)
         countByItem.set(item.id, (countByItem.get(item.id) ?? 0) + 1)
         groupCount[item.group]++
@@ -74,7 +74,7 @@ function MyViolations({ focusId }: { focusId: string | null }) {
         <h1 className="text-xl font-bold">Lỗi 5S của tôi</h1>
 
         <PeriodPicker
-          className="ml-auto"
+          className="md:ml-auto"
           types={['week', 'month', 'year']}
           type={type}
           offset={offset}
@@ -86,13 +86,13 @@ function MyViolations({ focusId }: { focusId: string | null }) {
         />
       </div>
 
-      <section className="grid grid-cols-3 gap-4">
+      <section className="grid grid-cols-3 gap-2 md:gap-4">
         <StatCard label="Tổng số lỗi" value={groupCount.A + groupCount.B} icon={TriangleAlert} iconClass="text-red-600" />
         <StatCard label="Khu vực cá nhân" value={groupCount.A} icon={User} iconClass="text-blue-600" />
         <StatCard label="Khu vực chung" value={groupCount.B} icon={Users} iconClass="text-violet-600" />
       </section>
 
-      <div className="mt-6 grid grid-cols-[minmax(0,1fr)_360px] gap-6">
+      <div className="mt-4 grid grid-cols-1 gap-4 md:mt-6 md:gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           <Card title="Chi tiết lỗi">
             {personal.length === 0 ? (
@@ -152,34 +152,35 @@ function MyViolations({ focusId }: { focusId: string | null }) {
 function ViolationRow({ report: r, focused, onAppeal }: { report: ViolationReport; focused: boolean; onAppeal: () => void }) {
   const me = useCurrentUser()
   const reports = useReports()
-  const repeated = r.status === 'confirmed' ? repeatedErrors(r, reports) : []
+  const { repeated, minus } = reportImpact(r, reports)
+  const errorIds = r.status === 'confirmed' ? countedErrors(r, reports) : (r.appeal?.errorIds ?? r.errorIds)
   const ref = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ block: 'center' })
   }, [focused])
 
   return (
-    <li ref={ref} className={`flex gap-6 px-6 py-4 ${focused ? 'bg-amber-50/70' : ''}`}>
+    <li ref={ref} className={`flex flex-col gap-3 px-4 py-4 md:flex-row md:gap-6 md:px-6 ${focused ? 'bg-amber-50/70' : ''}`}>
       <div className="min-w-0 flex-1 space-y-2">
         <div className="text-xs text-gray-500">
-          Ghi nhận lúc {fmtDateTime(r.createdAt)}
+          Vi phạm lúc {fmtDateTime(r.occurredAt)}
           {r.reviewedAt && <> · HR xác nhận {fmtDateTime(r.reviewedAt)}</>}
         </div>
-        <ErrorChips ids={r.errorIds} repeated={repeated} />
+        <ErrorChips ids={errorIds} repeated={repeated} />
         {repeated.length > 0 && (
           <p className="text-[13px] font-medium text-red-600">
-            Bạn lặp lại lỗi đã mắc trong quý nên lỗi đó bị trừ ×{SCORE.repeatFactor} (team bị trừ tổng {reportMinusFor(r, reports)} điểm)
+            Bạn lặp lại lỗi đã mắc trong quý nên lỗi đó bị trừ ×{SCORE.repeatFactor} (team bị trừ tổng {minus} điểm)
           </p>
         )}
         {r.note && <p className="text-sm text-gray-700">{r.note}</p>}
 
         {canAppeal(r, me) && (
-          <div className="flex items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
             <button className={btn.secondary + ' !px-3 !py-1.5 !text-[13px]'} onClick={onAppeal}>
               <MessageSquareWarning className="h-4 w-4" /> Khiếu nại
             </button>
             <span className="flex items-center gap-1 text-xs text-amber-700">
-              <Clock className="h-3.5 w-3.5" /> Còn {timeLeft(appealDeadline(r))}
+              <Clock className="h-3.5 w-3.5" /> Hạn khiếu nại: {fmtDeadline(appealDeadline(r))}
             </span>
           </div>
         )}
@@ -190,7 +191,7 @@ function ViolationRow({ report: r, focused, onAppeal }: { report: ViolationRepor
             </div>
             <div className="mt-1">
               {r.appeal.status === 'pending' ? (
-                <span className="text-amber-700">Đang chờ HR xử lý. Điểm vẫn bị trừ cho tới khi khiếu nại được chấp nhận.</span>
+                <span className="text-amber-700">HR trả lời chậm nhất {fmtDeadline(replyDeadline(r))}. Điểm vẫn bị trừ cho tới khi khiếu nại được chấp nhận.</span>
               ) : (
                 <>
                   <b className={r.appeal.status === 'accepted' ? 'text-green-700' : 'text-red-600'}>
@@ -212,6 +213,7 @@ function ViolationRow({ report: r, focused, onAppeal }: { report: ViolationRepor
 function AppealModal({ report: r, userId, onClose }: { report: ViolationReport; userId: string; onClose: () => void }) {
   const [reason, setReason] = useState('')
   const [expired, setExpired] = useState(false)
+  const reports = useReports()
 
   return (
     <Modal
@@ -232,9 +234,9 @@ function AppealModal({ report: r, userId, onClose }: { report: ViolationReport; 
         </>
       }
     >
-      <ErrorChips ids={r.errorIds} />
+      <ErrorChips ids={countedErrors(r, reports)} />
       <p className="mt-3 text-[13px] text-gray-600">
-        Hạn khiếu nại: {fmtDateTime(appealDeadline(r))} ({APPEAL_HOURS} giờ từ lúc HR xác nhận). Mỗi lỗi chỉ được khiếu nại 1 lần.
+        Hạn khiếu nại: {fmtDeadline(appealDeadline(r))} ({APPEAL_TERM} từ lúc HR xác nhận). Mỗi lỗi chỉ được khiếu nại 1 lần.
       </p>
       <label className="mt-4 block">
         <span className="mb-1.5 block text-sm font-semibold">

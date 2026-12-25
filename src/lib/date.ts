@@ -10,6 +10,15 @@ export const fmtDateTime = (d: Date | string) => {
   return `${pad(x.getHours())}:${pad(x.getMinutes())} ${fmtDate(x)}`
 }
 
+/** Ngày theo giờ địa phương, dạng YYYY-MM-DD (so sánh chuỗi được) */
+export const dayKey = (d: Date | string) => {
+  const x = new Date(d)
+  return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`
+}
+
+/** Giá trị cho <input type="datetime-local"> */
+export const toInputDateTime = (d: Date) => `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+
 export type PeriodType = 'week' | 'month' | 'quarter' | 'year'
 export type Period = { start: Date; end: Date; label: string } // end: không bao gồm
 

@@ -2,6 +2,7 @@ import { createStore } from './createStore'
 import { seedReports, type Evidence, type ViolationReport } from '@/data/mock5S'
 import { employeeById } from '@/data/mockEmployees'
 import { canAppeal } from '@/lib/appeal'
+import { countedErrors } from '@/lib/score'
 import { notifyAppealResult, notifyViolation } from './notifications'
 
 // Giả lập API 5S. Dữ liệu chỉ nằm trong bộ nhớ: tải lại trang sẽ về dữ liệu mẫu.
@@ -12,20 +13,23 @@ export const useReports = store.useState
 /** Biết người vi phạm thì truyền violatorId; không rõ ai thì truyền team */
 export type ReportTarget = { violatorId: string } | { team: string }
 
-export function submitReport({ target, ...input }: {
+export function submitReport({ target, occurredAt, ...input }: {
   reporterId: string
   target: ReportTarget
   errorIds: string[]
   evidence: Evidence[]
   note?: string
+  occurredAt?: string // ISO; bỏ trống hoặc ở tương lai = lúc gửi
 }) {
+  const createdAt = now()
   const report: ViolationReport = {
     ...input,
     ...('violatorId' in target
       ? { violatorId: target.violatorId, team: employeeById(target.violatorId)!.team }
       : { team: target.team }),
     id: crypto.randomUUID(),
-    createdAt: new Date().toISOString(),
+    createdAt,
+    occurredAt: occurredAt && occurredAt < createdAt ? occurredAt : createdAt,
     status: 'pending',
   }
   store.setState((rs) => [report, ...rs])
@@ -45,7 +49,8 @@ const now = () => new Date().toISOString()
 
 export function confirmReport(id: string, hrId: string) {
   const r = update(id, isPending, () => ({ status: 'confirmed', reviewedBy: hrId, reviewedAt: now() }))
-  if (r) notifyViolation(r, store.getState())
+  // Báo trùng hoàn toàn thì người vi phạm đã được thông báo từ báo cáo trước
+  if (r && countedErrors(r, store.getState()).length) notifyViolation(r, store.getState())
 }
 
 export function rejectReport(id: string, hrId: string, reason: string) {
@@ -55,8 +60,8 @@ export function rejectReport(id: string, hrId: string, reason: string) {
 /** Trả về false nếu đã quá hạn hoặc không có quyền khiếu nại */
 export function submitAppeal(id: string, userId: string, reason: string) {
   const user = employeeById(userId)!
-  return !!update(id, (r) => canAppeal(r, user), () => ({
-    appeal: { byId: userId, reason, createdAt: now(), status: 'pending' },
+  return !!update(id, (r) => canAppeal(r, user), (r) => ({
+    appeal: { byId: userId, reason, createdAt: now(), status: 'pending', errorIds: countedErrors(r, store.getState()) },
   }))
 }
 

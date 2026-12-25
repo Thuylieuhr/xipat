@@ -6,7 +6,7 @@ import {
 import XipatLogo from '@/components/XipatLogo'
 import { IMAGES } from '@/config/images'
 import { fmtDate } from '@/lib/date'
-import { APPEAL_HOURS, APPEAL_REPLY_HOURS } from '@/lib/appeal'
+import { APPEAL_TERM } from '@/lib/appeal'
 import { CAMPAIGN, POINT_RANGE, SCORE, streakPoints } from '@/lib/score'
 import { btn, CriteriaTable } from './components'
 
@@ -20,7 +20,7 @@ export default function Rules() {
 
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <KeyTile n={1} icon={CalendarDays} tone="blue" title="Thời gian tính điểm">
-          <div className="text-xl font-bold text-blue-950">
+          <div className="text-lg font-bold text-blue-950 md:text-xl">
             {fmtDate(CAMPAIGN.start)} – {fmtDate(CAMPAIGN.end)}
           </div>
         </KeyTile>
@@ -42,6 +42,7 @@ export default function Rules() {
             <Pts tone="red">−{POINT_RANGE.minus[0]} đến −{POINT_RANGE.minus[1]}</Pts> điểm mỗi lỗi, tuỳ mức độ (xem bảng tiêu chí bên dưới).
           </p>
           <Bullet icon={ShieldCheck}>Chỉ trừ điểm khi <b>HR đã xác nhận</b> lỗi.</Bullet>
+          <Bullet icon={CalendarDays}>Tính theo <b>ngày vi phạm</b>, không theo ngày gửi báo cáo.</Bullet>
           <Bullet icon={Check}><b>Không phạt tiền</b> cá nhân.</Bullet>
         </RuleCard>
 
@@ -49,6 +50,9 @@ export default function Rules() {
           <p>
             Báo đúng lỗi của <b>team khác</b>: <Pts tone="green">+{POINT_RANGE.plus[0]} đến +{POINT_RANGE.plus[1]}</Pts> điểm mỗi lỗi.
           </p>
+          <Bullet icon={Repeat}>
+            Nhiều người báo cùng một lỗi của cùng một người trong ngày: chỉ tính <b>1 lần</b>, cộng cho <b>team báo trước</b>.
+          </Bullet>
           <Bullet icon={X} muted>Báo lỗi của chính team mình thì không được cộng.</Bullet>
         </RuleCard>
 
@@ -60,10 +64,13 @@ export default function Rules() {
         </RuleCard>
 
         <RuleCard n={8} icon={MessageSquareWarning} tone="sky" title="Khiếu nại">
-          <div className="grid grid-cols-2 gap-3">
-            <TimeBox hours={APPEAL_HOURS} label="để gửi khiếu nại, tính từ lúc nhận thông báo" />
-            <TimeBox hours={APPEAL_REPLY_HOURS} label="để HR trả lời khiếu nại" />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <TimeBox label="để gửi khiếu nại, tính từ lúc nhận thông báo" />
+            <TimeBox label="để HR trả lời, tính từ lúc nhận khiếu nại" />
           </div>
+          <Bullet icon={CalendarDays}>
+            Hạn là <b>hết ngày làm việc kế tiếp</b>. Ví dụ HR duyệt chiều thứ Sáu thì hạn khiếu nại là hết thứ Hai.
+          </Bullet>
         </RuleCard>
       </section>
 
@@ -183,7 +190,7 @@ function KeyTile({ n, icon: Icon, tone, title, children }: { n: number; icon: Lu
         {title}
       </div>
       <div className="mt-2.5">{children}</div>
-      <Icon className={`absolute right-5 top-5 h-10 w-10 rounded-xl p-2 text-white ${TONE[tone]}`} />
+      <Icon className={`absolute right-4 top-3 h-9 w-9 rounded-xl p-2 md:right-5 md:top-5 md:h-10 md:w-10 text-white ${TONE[tone]}`} />
     </div>
   )
 }
@@ -215,11 +222,11 @@ function Bullet({ icon: Icon, muted, children }: { icon: LucideIcon; muted?: boo
   )
 }
 
-function TimeBox({ hours, label }: { hours: number; label: string }) {
+function TimeBox({ label }: { label: string }) {
   return (
     <div className="rounded-lg bg-sky-50 px-4 py-3 ring-1 ring-sky-100">
-      <div className="flex items-center gap-1.5 text-2xl font-black text-sky-700">
-        <Clock className="h-5 w-5" /> {hours} giờ
+      <div className="flex items-center gap-1.5 text-xl font-black text-sky-700">
+        <Clock className="h-5 w-5" /> {APPEAL_TERM}
       </div>
       <div className="mt-1 text-[13px] leading-snug text-gray-600">{label}</div>
     </div>
@@ -286,7 +293,7 @@ function StreakSection() {
   const maxM = Math.max(...SCORE.cleanMonths)
 
   return (
-    <section className="rounded-xl border border-orange-200 bg-gradient-to-br from-orange-50 via-white to-amber-50 p-6 shadow-sm">
+    <section className="rounded-xl border border-orange-200 bg-gradient-to-br from-orange-50 via-white to-amber-50 p-4 md:p-6 shadow-sm">
       <div className="mb-1 flex items-center gap-2.5">
         <NumBadge n={7} tone="orange" />
         <h2 className="text-base font-bold">Điểm chuỗi: cộng cả tuần và tháng</h2>
@@ -295,13 +302,13 @@ function StreakSection() {
       <p className="mb-5 text-[14px] text-gray-600">Team không có lỗi nào được xác nhận trong tuần / tháng thì được cộng điểm chuỗi. Sạch càng lâu càng nhiều điểm.</p>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[3fr_2fr]">
-        <div className="rounded-lg bg-white p-5 ring-1 ring-orange-100">
+        <div className="rounded-lg bg-white p-3 ring-1 ring-orange-100 md:p-5">
           <div className="text-sm font-bold text-gray-800">Theo tuần (thứ Hai – Chủ nhật)</div>
           <div className="mt-1 text-[13px] text-gray-600">
             Tuần sạch đầu tiên <Pts tone="orange">+{SCORE.cleanWeeks[0]}</Pts>, từ tuần sạch thứ 2 liên tiếp mỗi tuần{' '}
             <Pts tone="orange">+{SCORE.cleanWeeks[SCORE.cleanWeeks.length - 1]}</Pts>
           </div>
-          <div className="mt-5 flex h-[150px] items-end gap-3">
+          <div className="mt-5 flex h-[150px] items-end gap-1.5 md:gap-3">
             {weeks.map((w) => (
               <div key={w.i} className="flex flex-1 flex-col items-center">
                 <span className={`mb-1 text-sm font-bold ${w.clean ? 'text-orange-600' : 'text-gray-400'}`}>{w.clean ? `+${w.pts}` : '0'}</span>
@@ -319,10 +326,10 @@ function StreakSection() {
           </div>
         </div>
 
-        <div className="rounded-lg bg-white p-5 ring-1 ring-orange-100">
+        <div className="rounded-lg bg-white p-3 ring-1 ring-orange-100 md:p-5">
           <div className="text-sm font-bold text-gray-800">Theo tháng</div>
           <div className="mt-1 text-[13px] text-gray-600">Tháng sạch liên tiếp thứ 1, 2, 3</div>
-          <div className="mt-5 flex h-[150px] items-end gap-3">
+          <div className="mt-5 flex h-[150px] items-end gap-1.5 md:gap-3">
             {months.map((m) => (
               <div key={m.i} className="flex flex-1 flex-col items-center">
                 <span className="mb-1 text-lg font-black text-orange-600">+{m.pts}</span>

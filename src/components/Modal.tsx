@@ -31,20 +31,20 @@ export default function Modal({ open, onClose, title, children, footer, width = 
 
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-2 md:p-4" onMouseDown={onClose}>
       <div
         className="flex max-h-[90vh] w-full flex-col rounded-lg bg-white shadow-xl"
         style={{ maxWidth: width }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center border-b border-gray-100 px-6 py-4">
+        <div className="flex items-center border-b border-gray-100 px-4 py-3 md:px-6 md:py-4">
           <h3 className="text-base font-semibold">{title}</h3>
           <button className="ml-auto rounded p-1 text-gray-500 hover:bg-gray-100" onClick={onClose} aria-label="Đóng">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-gray-100 px-6 py-4">{footer}</div>}
+        <div className="overflow-auto px-4 py-4 md:px-6 md:py-5">{children}</div>
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-gray-100 px-4 py-3 md:px-6 md:py-4">{footer}</div>}
       </div>
     </div>
   )

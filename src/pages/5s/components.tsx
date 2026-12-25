@@ -48,6 +48,20 @@ export function ErrorChips({ ids, repeated = [] }: { ids: string[]; repeated?: s
   )
 }
 
+const RANK_CLS: Record<number, string> = {
+  1: 'bg-amber-100 text-amber-800',
+  2: 'bg-gray-200 text-gray-700',
+  3: 'bg-orange-100 text-orange-800',
+}
+
+export function RankBadge({ rank }: { rank: number }) {
+  return (
+    <span className={`grid h-7 w-7 flex-none place-items-center rounded-full text-[13px] font-semibold ${RANK_CLS[rank] ?? 'text-gray-500'}`}>
+      {rank}
+    </span>
+  )
+}
+
 /** Tên người vi phạm + team; không rõ ai thì ghi rõ lỗi tính cho team */
 export function Violator({ report: r }: { report: ViolationReport }) {
   return (
@@ -109,9 +123,9 @@ export function Card({ title, extra, children, className = '' }: {
   return (
     <section className={`rounded-lg border border-gray-200 bg-white shadow-sm ${className}`}>
       {title && (
-        <div className="flex items-center gap-3 border-b border-gray-100 px-6 py-[14px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-100 px-4 py-[14px] md:px-6">
           <h3 className="text-sm font-semibold">{title}</h3>
-          {extra && <div className="ml-auto">{extra}</div>}
+          {extra && <div className="md:ml-auto">{extra}</div>}
         </div>
       )}
       {children}
@@ -137,7 +151,7 @@ export function PeriodPicker({ types, type, offset, label, onChange, className =
   className?: string
 }) {
   return (
-    <div className={`flex items-center gap-3 ${className}`}>
+    <div className={`flex flex-wrap items-center gap-2 md:gap-3 ${className}`}>
       <div className="flex rounded-md border border-gray-200 bg-white p-0.5">
         {types.map((t) => (
           <button
@@ -155,7 +169,7 @@ export function PeriodPicker({ types, type, offset, label, onChange, className =
         <button className="p-2 text-gray-600 hover:bg-gray-100" onClick={() => onChange(type, offset - 1)} aria-label="Kỳ trước">
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <span className="min-w-[170px] text-center text-sm font-medium">{label}</span>
+        <span className="min-w-[150px] md:min-w-[170px] text-center text-sm font-medium">{label}</span>
         <button
           className="p-2 text-gray-600 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent"
           onClick={() => onChange(type, offset + 1)}
@@ -185,7 +199,8 @@ export function HrOnly({ children }: { children: React.ReactNode }) {
 export function CriteriaTable() {
   return (
     <Card title="Bảng tiêu chí chấm điểm" className="mt-6">
-      <table className="w-full text-left">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[760px] text-left">
         <thead className="bg-gray-50 text-xs uppercase text-gray-500">
           <tr>
             <th className="w-[20%] px-6 py-3 font-semibold">Hạng mục</th>
@@ -226,6 +241,7 @@ export function CriteriaTable() {
           ))}
         </tbody>
       </table>
+      </div>
     </Card>
   )
 }

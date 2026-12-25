@@ -5,6 +5,7 @@ import StatCard from '@/components/StatCard'
 import { employeeById, TEAMS } from '@/data/mockEmployees'
 import { VIOLATION_ITEMS, violationErrorById, violationItemById, type ViolationReport } from '@/data/mock5S'
 import { useReports } from '@/store/fiveS'
+import { countedErrors } from '@/lib/score'
 import { fmtDateTime, getPeriod, inPeriod, type PeriodType } from '@/lib/date'
 import { Card, EvidenceGallery, HrOnly, ErrorChips, PeriodPicker } from './components'
 
@@ -50,8 +51,11 @@ function StatisticsView() {
   const [drill, setDrill] = useState<Drill | null>(null)
   const period = getPeriod(type, offset)
 
-  const inScope = (r: ViolationReport) => inPeriod(r.createdAt, period) && (!team || r.team === team)
-  const confirmed = reports.filter((r) => r.status === 'confirmed' && inScope(r))
+  const inScope = (r: ViolationReport) => inPeriod(r.occurredAt, period) && (!team || r.team === team)
+  const confirmed = reports
+    .filter((r) => r.status === 'confirmed' && inScope(r))
+    .map((r) => ({ ...r, errorIds: countedErrors(r, reports) })) // lỗi báo trùng chỉ đếm 1 lần
+    .filter((r) => r.errorIds.length > 0)
   const pending = reports.filter((r) => r.status === 'pending' && inScope(r)).length
 
   // Đơn vị đếm: 1 lỗi cụ thể được tích trong 1 báo cáo đã xác nhận = 1 lỗi
@@ -98,7 +102,7 @@ function StatisticsView() {
         <select
           value={team}
           onChange={(e) => setTeam(e.target.value)}
-          className="ml-auto rounded-md border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand"
+          className="rounded-md border md:ml-auto border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand"
         >
           <option value="">Tất cả team</option>
           {TEAMS.map((t) => (
@@ -117,14 +121,14 @@ function StatisticsView() {
         />
       </div>
 
-      <section className="grid grid-cols-4 gap-4">
+      <section className="grid grid-cols-2 gap-2 md:gap-4 lg:grid-cols-4">
         <StatCard label="Tổng số lỗi" value={total} icon={TriangleAlert} iconClass="text-red-600" />
         <StatCard label="Nhân sự vi phạm" value={byEmployee.length} icon={Users} iconClass="text-brand" />
         <StatCard label="Team có vi phạm" value={byTeam.length} icon={UsersRound} iconClass="text-blue-600" />
         <StatCard label="Báo cáo chờ duyệt" value={pending} icon={Clock} iconClass="text-amber-600" />
       </section>
 
-      <div className="mt-6 grid gap-6" style={{ gridTemplateColumns: CONFIG.topRowColumns }}>
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:[grid-template-columns:var(--cols)]" style={{ '--cols': CONFIG.topRowColumns } as React.CSSProperties}>
         <Card title="Theo team">
           <div className="px-6 py-5">
             <ColumnChart data={byTeam} total={total} onSelect={(c) => setDrill({ kind: 'team', key: c.key, label: c.key })} />
@@ -175,7 +179,8 @@ function StatisticsView() {
           </div>
         ) : (
           <>
-            <table className="w-full text-left">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[860px] text-left">
               <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                 <tr>
                   <th className="w-12 px-6 py-3 font-semibold">#</th>
@@ -213,6 +218,7 @@ function StatisticsView() {
                 ))}
               </tbody>
             </table>
+            </div>
             {CONFIG.topEmployees > 0 && byEmployee.length > CONFIG.topEmployees && (
               <div className="border-t border-gray-100 px-6 py-3 text-center">
                 <button className="text-sm font-medium text-brand hover:underline" onClick={() => setShowAll(!showAll)}>
@@ -244,7 +250,7 @@ function DrillModal({ drill, reports, periodLabel, onClose }: {
   const countIn = (r: ViolationReport) =>
     drill.kind === 'team' ? (r.team === drill.key ? r.errorIds.length : 0) : itemsOf(r).filter((id) => id === Number(drill.key)).length
 
-  const relevant = reports.filter((r) => countIn(r) > 0).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const relevant = reports.filter((r) => countIn(r) > 0).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
   const colTotal = relevant.reduce((n, r) => n + countIn(r), 0)
 
   // Lỗi không rõ người gom thành 1 dòng cho mỗi team
@@ -279,7 +285,7 @@ function DrillModal({ drill, reports, periodLabel, onClose }: {
         </>
       }
     >
-      <table className="w-full text-left text-sm">
+      <table className="w-full min-w-[640px] text-left text-sm">
         <thead className="bg-gray-50 text-xs uppercase text-gray-500">
           <tr>
             <th className="w-10 px-3 py-2.5 font-semibold">#</th>
@@ -318,7 +324,7 @@ function DrillModal({ drill, reports, periodLabel, onClose }: {
                         ))}
                       </div>
                     ) : (
-                      <span className="text-gray-700">{fmtDateTime(p.reports[0].createdAt)}</span>
+                      <span className="text-gray-700">{fmtDateTime(p.reports[0].occurredAt)}</span>
                     )}
                   </td>
                   <td className="px-3 py-3 text-gray-400">
@@ -333,7 +339,7 @@ function DrillModal({ drill, reports, periodLabel, onClose }: {
                           <li key={r.id} className="flex gap-4 px-4 py-3">
                             <div className="min-w-0 flex-1 space-y-1.5">
                               <div className="text-xs text-gray-500">
-                                {fmtDateTime(r.createdAt)} · Người báo: {employeeById(r.reporterId)?.name}
+                                {fmtDateTime(r.occurredAt)} · Người báo: {employeeById(r.reporterId)?.name}
                               </div>
                               <ErrorChips ids={r.errorIds} />
                               {r.note && <p className="text-gray-700">{r.note}</p>}
@@ -359,7 +365,8 @@ function ColumnChart({ data, total, onSelect }: { data: Col[]; total: number; on
   if (total === 0) return <Empty />
   const max = Math.max(1, ...data.map((d) => d.value))
   return (
-    <div>
+    <div className="overflow-x-auto">
+      <div className="min-w-[640px] lg:min-w-0">
       <div className="flex items-end gap-2 border-b border-gray-200" style={{ height: CONFIG.chartHeight }}>
         {data.map((d) => {
           const p = Math.round((d.value / total) * 1000) / 10
@@ -394,6 +401,7 @@ function ColumnChart({ data, total, onSelect }: { data: Col[]; total: number; on
             {d.label}
           </div>
         ))}
+      </div>
       </div>
     </div>
   )

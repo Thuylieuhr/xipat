@@ -8,15 +8,10 @@ import { useReports } from '@/store/fiveS'
 import { useCurrentUser } from '@/store/session'
 import { fmtDate, getPeriod } from '@/lib/date'
 import { SCORE, scoreTeams, type TeamScore } from '@/lib/score'
-import { Card, PeriodPicker } from './components'
+import { Card, PeriodPicker, RankBadge } from './components'
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
 const color = (n: number) => (n > 0 ? 'text-green-700' : n < 0 ? 'text-red-600' : 'text-gray-400')
-const RANK_CLS: Record<number, string> = {
-  1: 'bg-amber-100 text-amber-800',
-  2: 'bg-gray-200 text-gray-700',
-  3: 'bg-orange-100 text-orange-800',
-}
 
 export default function TeamScorePage() {
   const me = useCurrentUser()
@@ -31,9 +26,9 @@ export default function TeamScorePage() {
   return (
     <div>
       <div className="mb-6 mt-1.5 flex flex-wrap items-center gap-4">
-        <h1 className="text-xl font-bold">Điểm 5S theo team</h1>
+        <h1 className="text-xl font-bold">Hạng của team</h1>
         <PeriodPicker
-          className="ml-auto"
+          className="md:ml-auto"
           types={['quarter']}
           type="quarter"
           offset={offset}
@@ -43,7 +38,7 @@ export default function TeamScorePage() {
       </div>
 
       <div className="mb-2 text-sm font-semibold">{me.team} (team của bạn)</div>
-      <section className="grid grid-cols-5 gap-4">
+      <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:gap-4 lg:grid-cols-5">
         <StatCard label="Điểm hiện có" value={mine.total} icon={Gauge} iconClass="text-brand" />
         <StatCard label="Xếp hạng" value={`${mine.rank}/${TEAMS.length}`} icon={Trophy} iconClass="text-amber-600" />
         <StatCard label="Điểm trừ" value={signed(mine.minus)} icon={TrendingDown} iconClass="text-red-600" />
@@ -66,33 +61,31 @@ export default function TeamScorePage() {
         <table className="w-full text-left">
           <thead className="bg-gray-50 text-xs uppercase text-gray-500">
             <tr>
-              <th className="w-20 px-6 py-3 font-semibold">Hạng</th>
+              <th className="w-14 px-4 py-3 font-semibold md:w-20 md:px-6">Hạng</th>
               <th className="px-3 py-3 font-semibold">Team</th>
-              <th className="px-3 py-3 text-right font-semibold">Trừ</th>
-              <th className="px-3 py-3 text-right font-semibold">Cộng</th>
-              <th className="px-3 py-3 text-right font-semibold">Chuỗi</th>
-              <th className="px-3 py-3 text-right font-semibold">Số tuần sạch liên tiếp</th>
+              <th className="hidden px-3 py-3 text-right font-semibold md:table-cell">Trừ</th>
+              <th className="hidden px-3 py-3 text-right font-semibold md:table-cell">Cộng</th>
+              <th className="hidden px-3 py-3 text-right font-semibold md:table-cell">Chuỗi</th>
+              <th className="hidden px-3 py-3 text-right font-semibold md:table-cell">Số tuần sạch liên tiếp</th>
               <th className="px-3 py-3 text-right font-semibold">Điểm</th>
-              <th className="w-32 px-6 py-3" />
+              <th className="px-4 py-3 md:w-32 md:px-6" />
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {scores.map((s) => (
               <tr key={s.team} className={s.team === me.team ? 'bg-blue-50/60' : ''}>
-                <td className="px-6 py-3">
-                  <span className={`grid h-7 w-7 place-items-center rounded-full text-[13px] font-semibold ${RANK_CLS[s.rank] ?? 'text-gray-500'}`}>
-                    {s.rank}
-                  </span>
+                <td className="px-4 py-3 md:px-6">
+                  <RankBadge rank={s.rank} />
                 </td>
                 <td className="px-3 py-3 font-medium">{s.team}</td>
                 {[s.minus, s.plus, s.streak].map((n, i) => (
-                  <td key={i} className={`px-3 py-3 text-right ${color(n)}`}>{signed(n)}</td>
+                  <td key={i} className={`hidden px-3 py-3 text-right md:table-cell ${color(n)}`}>{signed(n)}</td>
                 ))}
-                <td className="px-3 py-3 text-right text-gray-700">{s.cleanWeeks}</td>
+                <td className="hidden px-3 py-3 text-right text-gray-700 md:table-cell">{s.cleanWeeks}</td>
                 <td className="px-3 py-3 text-right text-base font-bold">{s.total}</td>
-                <td className="px-6 py-3 text-right">
+                <td className="whitespace-nowrap px-4 py-3 text-right md:px-6">
                   <button className="text-[13px] font-medium text-brand hover:underline" onClick={() => setOpenTeam(s.team)}>
-                    Xem chi tiết
+                    <span className="hidden md:inline">Xem chi</span><span className="md:hidden">Chi</span> tiết
                   </button>
                 </td>
               </tr>

@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from '@/components/layout/AppLayout'
 import Placeholder from '@/pages/Placeholder'
+import Overview from '@/pages/5s/Overview'
 import MyViolations from '@/pages/5s/MyViolations'
 import ReportViolation from '@/pages/5s/ReportViolation'
 import ReviewReports from '@/pages/5s/ReviewReports'
@@ -12,8 +13,9 @@ export default function App() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route index element={<Navigate to="/5s/my-violations" replace />} />
-        <Route path="/5s" element={<Navigate to="/5s/my-violations" replace />} />
+        <Route index element={<Navigate to="/5s/overview" replace />} />
+        <Route path="/5s" element={<Navigate to="/5s/overview" replace />} />
+        <Route path="/5s/overview" element={<Overview />} />
         <Route path="/5s/my-violations" element={<MyViolations />} />
         <Route path="/5s/report" element={<ReportViolation />} />
         <Route path="/5s/score" element={<TeamScore />} />

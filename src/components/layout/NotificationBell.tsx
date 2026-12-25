@@ -28,21 +28,21 @@ export default function NotificationBell() {
   return (
     <div ref={ref} className="relative">
       <button
-        className="relative grid h-7 w-7 place-items-center rounded-md text-gray-600 hover:bg-gray-100"
+        className="relative grid h-10 w-10 place-items-center md:h-7 md:w-7 rounded-md text-gray-600 hover:bg-gray-100"
         onClick={() => setOpen(!open)}
         aria-label={`Thông báo${unread ? `, ${unread} chưa đọc` : ''}`}
         aria-expanded={open}
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">
+          <span className="absolute right-0.5 top-0.5 min-w-4 md:-right-1 md:-top-1 rounded-full bg-red-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">
             {unread > 9 ? '9+' : unread}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="absolute right-0 top-9 z-20 w-[380px] rounded-lg border border-gray-200 bg-white shadow-lg">
+        <div className="fixed inset-x-3 top-[60px] z-20 md:absolute md:inset-x-auto md:right-0 md:top-9 md:w-[380px] rounded-lg border border-gray-200 bg-white shadow-lg">
           <div className="flex items-center border-b border-gray-100 px-4 py-3">
             <span className="text-sm font-semibold">Thông báo</span>
             {unread > 0 && (

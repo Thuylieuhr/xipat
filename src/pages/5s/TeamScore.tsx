@@ -17,11 +17,9 @@ export default function TeamScorePage() {
   const me = useCurrentUser()
   const reports = useReports()
   const [offset, setOffset] = useState(0)
-  const [openTeam, setOpenTeam] = useState<string | null>(null)
   const quarter = getPeriod('quarter', offset)
   const scores = scoreTeams(reports, quarter)
   const mine = scores.find((s) => s.team === me.team)!
-  const opened = scores.find((s) => s.team === openTeam)
 
   return (
     <div>
@@ -46,9 +44,21 @@ export default function TeamScorePage() {
         <StatCard label="Điểm chuỗi" value={signed(mine.streak)} icon={Flame} iconClass="text-orange-500" />
       </section>
 
+      <RankingTable scores={scores} periodLabel={quarter.label} className="mt-6" />
+    </div>
+  )
+}
+
+/** Bảng xếp hạng đủ các team + xem lịch sử điểm từng team. Dùng ở Hạng của team và Tổng quan. */
+export function RankingTable({ scores, periodLabel, className = '' }: { scores: TeamScore[]; periodLabel: string; className?: string }) {
+  const me = useCurrentUser()
+  const [openTeam, setOpenTeam] = useState<string | null>(null)
+  const opened = scores.find((s) => s.team === openTeam)
+  return (
+    <>
       <Card
         title="Bảng xếp hạng"
-        className="mt-6"
+        className={className}
         extra={
           <span className="text-xs text-gray-500">
             Mỗi quý bắt đầu với {SCORE.base} điểm.{' '}
@@ -95,9 +105,9 @@ export default function TeamScorePage() {
       </Card>
 
       {opened && (
-        <HistoryModal score={opened} periodLabel={quarter.label} showPlus={me.role === 'hr'} onClose={() => setOpenTeam(null)} />
+        <HistoryModal score={opened} periodLabel={periodLabel} showPlus={me.role === 'hr'} onClose={() => setOpenTeam(null)} />
       )}
-    </div>
+    </>
   )
 }
 

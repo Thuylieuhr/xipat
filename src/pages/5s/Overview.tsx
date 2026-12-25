@@ -7,13 +7,13 @@ import { useCurrentUser } from '@/store/session'
 import { appealDeadline, canAppeal, fmtDeadline, isMine } from '@/lib/appeal'
 import { fmtDate, getPeriod, inPeriod } from '@/lib/date'
 import { CAMPAIGN, countedErrors, SCORE, scoreTeams } from '@/lib/score'
-import { RankBadge } from './components'
+import { RankingTable } from './TeamScore'
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
 
 const box = 'block rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition hover:border-gray-300 hover:shadow md:p-6 '
 
-/** Trang mở đầu. Thứ tự khối trùng với thứ tự menu: hạng của team → báo lỗi → lỗi của tôi → thể lệ */
+/** Trang mở đầu. Thứ tự khối trùng với thứ tự menu: hạng của team (kèm bảng xếp hạng) → báo lỗi → lỗi của tôi → thể lệ */
 export default function Overview() {
   const me = useCurrentUser()
   const reports = useReports()
@@ -59,8 +59,10 @@ export default function Overview() {
               <p className="mt-3 text-[13px] text-gray-600">
                 {above ? `Kém ${above.team} (hạng ${above.rank}) ${above.total - mine.total} điểm.` : 'Team bạn đang dẫn đầu, giữ vững nhé!'}
               </p>
-              {/* Điểm team: khởi đầu − trừ + cộng + chuỗi = tổng */}
-              <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+            </div>
+            {/* Điểm team: khởi đầu − trừ + cộng + chuỗi = tổng */}
+            <div className="border-t border-gray-100 pt-4 md:border-l md:border-t-0 md:pl-8 md:pt-0">
+              <div className="grid grid-cols-4 gap-2 text-center">
                 {[
                   { label: 'Khởi đầu', value: String(SCORE.base), cls: 'bg-gray-50 text-gray-800' },
                   { label: 'Điểm trừ', value: signed(mine.minus), cls: 'bg-red-50 text-red-600' },
@@ -78,17 +80,10 @@ export default function Overview() {
                 {mine.cleanWeeks > 0 ? `${mine.cleanWeeks} tuần sạch liên tiếp` : 'Chưa có tuần sạch liên tiếp, tuần sạch tới được +' + SCORE.cleanWeeks[0]}
               </p>
             </div>
-            <ul className="divide-y divide-gray-100 border-t border-gray-100 md:border-l md:border-t-0 md:pl-8">
-              {scores.slice(0, 3).map((s) => (
-                <li key={s.team} className="flex items-center gap-3 py-2">
-                  <RankBadge rank={s.rank} />
-                  <span className={`min-w-0 flex-1 truncate ${s.team === me.team ? 'font-semibold' : ''}`}>{s.team}</span>
-                  <b>{s.total}</b>
-                </li>
-              ))}
-            </ul>
           </div>
         </Link>
+
+        <RankingTable scores={scores} periodLabel={quarter.label} className="md:col-span-2" />
 
         <Link
           to="/5s/report"

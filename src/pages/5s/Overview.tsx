@@ -1,13 +1,15 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, Camera, CalendarDays, CircleCheck, Clock, TriangleAlert, Trophy } from 'lucide-react'
+import { ArrowRight, Camera, CalendarDays, CircleCheck, Clock, Flame, TriangleAlert, Trophy } from 'lucide-react'
 import { TEAMS } from '@/data/mockEmployees'
 import { IMAGES } from '@/config/images'
 import { useReports } from '@/store/fiveS'
 import { useCurrentUser } from '@/store/session'
 import { appealDeadline, canAppeal, fmtDeadline, isMine } from '@/lib/appeal'
 import { fmtDate, getPeriod, inPeriod } from '@/lib/date'
-import { CAMPAIGN, countedErrors, scoreTeams } from '@/lib/score'
+import { CAMPAIGN, countedErrors, SCORE, scoreTeams } from '@/lib/score'
 import { RankBadge } from './components'
+
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
 
 const box = 'block rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition hover:border-gray-300 hover:shadow md:p-6 '
 
@@ -56,6 +58,24 @@ export default function Overview() {
               </div>
               <p className="mt-3 text-[13px] text-gray-600">
                 {above ? `Kém ${above.team} (hạng ${above.rank}) ${above.total - mine.total} điểm.` : 'Team bạn đang dẫn đầu, giữ vững nhé!'}
+              </p>
+              {/* Điểm team: khởi đầu − trừ + cộng + chuỗi = tổng */}
+              <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+                {[
+                  { label: 'Khởi đầu', value: String(SCORE.base), cls: 'bg-gray-50 text-gray-800' },
+                  { label: 'Điểm trừ', value: signed(mine.minus), cls: 'bg-red-50 text-red-600' },
+                  { label: 'Điểm cộng', value: signed(mine.plus), cls: 'bg-green-50 text-green-700' },
+                  { label: 'Điểm chuỗi', value: signed(mine.streak), cls: 'bg-orange-50 text-orange-600' },
+                ].map((p) => (
+                  <div key={p.label} className={`rounded-lg px-1 py-2 ${p.cls}`}>
+                    <div className="text-lg font-bold leading-tight">{p.value}</div>
+                    <div className="text-[11px] text-gray-500">{p.label}</div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 flex items-center gap-1.5 text-[13px] text-gray-600">
+                <Flame className="h-4 w-4 flex-none text-orange-500" />
+                {mine.cleanWeeks > 0 ? `${mine.cleanWeeks} tuần sạch liên tiếp` : 'Chưa có tuần sạch liên tiếp, tuần sạch tới được +' + SCORE.cleanWeeks[0]}
               </p>
             </div>
             <ul className="divide-y divide-gray-100 border-t border-gray-100 md:border-l md:border-t-0 md:pl-8">

@@ -13,7 +13,7 @@ const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
 
 const box = 'block rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition hover:border-gray-300 hover:shadow md:p-6 '
 
-/** Trang mở đầu. Thứ tự khối trùng với thứ tự menu: hạng của team (kèm bảng xếp hạng) → báo lỗi → lỗi của tôi → thể lệ */
+/** Trang mở đầu: báo lỗi → lỗi của tôi → thể lệ → hạng của team → bảng xếp hạng chi tiết (dưới cùng) */
 export default function Overview() {
   const me = useCurrentUser()
   const reports = useReports()
@@ -37,6 +37,47 @@ export default function Overview() {
       <h1 className="mb-4 mt-1.5 text-xl font-bold md:mb-6">Tổng quan 5S</h1>
 
       <div className="grid gap-4 md:grid-cols-2">
+        <Link
+          to="/5s/report"
+          className="flex items-center gap-4 rounded-xl bg-brand p-4 text-white shadow-sm transition hover:bg-brand/90 md:col-span-2 md:p-6"
+        >
+          <span className="grid h-14 w-14 flex-none place-items-center rounded-xl bg-white/15">
+            <Camera className="h-8 w-8" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-bold">Báo lỗi</span>
+            <span className="block text-[13px] text-white/80">Chụp ảnh, chọn lỗi, gửi HR. Báo đúng lỗi của team khác thì team bạn được cộng điểm.</span>
+          </span>
+          <ArrowRight className="h-6 w-6 flex-none" />
+        </Link>
+
+        <Link to="/5s/my-violations" className={box}>
+          <Head title="Lỗi của tôi" note={month.label} />
+          <div className="mt-3 flex items-center gap-4">
+            <span className={`grid h-14 w-14 flex-none place-items-center rounded-xl ${errorsThisMonth ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'}`}>
+              {errorsThisMonth ? <TriangleAlert className="h-8 w-8" /> : <CircleCheck className="h-8 w-8" />}
+            </span>
+            <div className="text-3xl font-bold">
+              {errorsThisMonth} <span className="text-base font-medium text-gray-500">lỗi</span>
+            </div>
+          </div>
+          {appealable.length > 0 && (
+            <p className="mt-3 flex items-start gap-1.5 text-[13px] text-amber-700">
+              <Clock className="mt-0.5 h-4 w-4 flex-none" />
+              {appealable.length} lỗi còn khiếu nại được, hạn gần nhất {fmtDeadline(appealDeadline(appealable[0]))}
+            </p>
+          )}
+        </Link>
+
+        <Link to="/5s/rules" className={box}>
+          <Head title={`Thể lệ ${CAMPAIGN.name}`} />
+          {IMAGES.rulesBanner && <img src={IMAGES.rulesBanner} alt="" className="mt-3 aspect-[16/7] w-full rounded-lg object-cover object-top" />}
+          <p className="mt-3 flex items-center gap-1.5 text-[13px] text-gray-600">
+            <CalendarDays className="h-4 w-4 flex-none" />
+            {fmtDate(CAMPAIGN.start)} – {fmtDate(CAMPAIGN.end)} · Giải thưởng {CAMPAIGN.prize.toLocaleString('vi-VN')}đ
+          </p>
+        </Link>
+
         <Link to="/5s/score" className={box + 'md:col-span-2'}>
           <Head title="Hạng của team" note={quarter.label} />
           <div className="mt-3 grid gap-4 md:grid-cols-2 md:gap-8">
@@ -84,47 +125,6 @@ export default function Overview() {
         </Link>
 
         <RankingTable scores={scores} periodLabel={quarter.label} className="md:col-span-2" />
-
-        <Link
-          to="/5s/report"
-          className="flex items-center gap-4 rounded-xl bg-brand p-4 text-white shadow-sm transition hover:bg-brand/90 md:col-span-2 md:p-6"
-        >
-          <span className="grid h-14 w-14 flex-none place-items-center rounded-xl bg-white/15">
-            <Camera className="h-8 w-8" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-lg font-bold">Báo lỗi</span>
-            <span className="block text-[13px] text-white/80">Chụp ảnh, chọn lỗi, gửi HR. Báo đúng lỗi của team khác thì team bạn được cộng điểm.</span>
-          </span>
-          <ArrowRight className="h-6 w-6 flex-none" />
-        </Link>
-
-        <Link to="/5s/my-violations" className={box}>
-          <Head title="Lỗi của tôi" note={month.label} />
-          <div className="mt-3 flex items-center gap-4">
-            <span className={`grid h-14 w-14 flex-none place-items-center rounded-xl ${errorsThisMonth ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'}`}>
-              {errorsThisMonth ? <TriangleAlert className="h-8 w-8" /> : <CircleCheck className="h-8 w-8" />}
-            </span>
-            <div className="text-3xl font-bold">
-              {errorsThisMonth} <span className="text-base font-medium text-gray-500">lỗi</span>
-            </div>
-          </div>
-          {appealable.length > 0 && (
-            <p className="mt-3 flex items-start gap-1.5 text-[13px] text-amber-700">
-              <Clock className="mt-0.5 h-4 w-4 flex-none" />
-              {appealable.length} lỗi còn khiếu nại được, hạn gần nhất {fmtDeadline(appealDeadline(appealable[0]))}
-            </p>
-          )}
-        </Link>
-
-        <Link to="/5s/rules" className={box}>
-          <Head title={`Thể lệ ${CAMPAIGN.name}`} />
-          {IMAGES.rulesBanner && <img src={IMAGES.rulesBanner} alt="" className="mt-3 aspect-[16/7] w-full rounded-lg object-cover object-top" />}
-          <p className="mt-3 flex items-center gap-1.5 text-[13px] text-gray-600">
-            <CalendarDays className="h-4 w-4 flex-none" />
-            {fmtDate(CAMPAIGN.start)} – {fmtDate(CAMPAIGN.end)} · Giải thưởng {CAMPAIGN.prize.toLocaleString('vi-VN')}đ
-          </p>
-        </Link>
       </div>
     </div>
   )
